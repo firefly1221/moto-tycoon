@@ -1,0 +1,17 @@
+Photo-based assets from Poly Haven (CC0 1.0)
+https://polyhaven.com/license
+
+Asphalt Track — Dimitrios Savva
+https://polyhaven.com/a/asphalt_track
+
+Leafy Grass — Charlotte Baglioni (retained source asset)
+https://polyhaven.com/a/leafy_grass
+
+Kloofendal Overcast (Pure Sky) — Greg Zaal
+https://polyhaven.com/a/kloofendal_overcast_puresky
+
+All source maps are included at 1K resolution.
+
+Oswald typeface — The Oswald Project Authors
+https://github.com/google/fonts/tree/main/ofl/oswald
+See OSWALD-OFL.txt for the SIL Open Font License 1.1.

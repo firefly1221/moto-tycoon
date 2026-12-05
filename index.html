@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="./art/title-emblem.png" type="image/png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moto Tycoon</title>
+<style>
+  @font-face { font-family: "Lilita One"; src: url("./art/lilita-one.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: Oswald; src: url("./art/oswald.ttf") format("truetype"); font-weight: 200 700; font-display: swap; }
+  :root { --paper: #f0ecdc; --field: #ded9c5; --ink: #26241f; --rule: #c2b9a4; --accent: #a4332d; }
+  * { box-sizing: border-box; }
+  body { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto; min-height: 100dvh; height: 100dvh;
+    margin: 0; background: var(--field); color: var(--ink); font: 16px system-ui, sans-serif; }
+  header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 24px; background: var(--paper); }
+  header { border-bottom: 1px solid var(--rule); }
+  footer { display: grid; grid-template-columns: 1fr auto 1fr; border-top: 1px solid var(--rule); }
+  h1, h2, button, #turn, #dice, #players, #current-player, #tile-tip strong, #feedback {
+    font-family: Oswald, "Arial Narrow", sans-serif; font-weight: 700; letter-spacing: .025em;
+  }
+  h1, h2, button, #turn, #dice, #current-player, #tile-tip strong { text-transform: uppercase; }
+  h1 { margin: 0; font-size: clamp(18px, 2.8vw, 30px); }
+
+  .eliminated { opacity: .55; }
+  #viewport { position: relative; min-height: 320px; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #feedback { z-index: 1; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .coin-feedback { position: absolute; display: flex; align-items: center; gap: .25em;
+    transform: translate(-50%, -100%); white-space: nowrap; font-size: clamp(18px, 3vw, 26px); }
+  .coin-feedback[hidden] { display: none; }
+  .coin-feedback img { width: 1em; height: 1em; object-fit: contain; }
+  #dice { text-align: right; }
+  #board-tools { position: absolute; top: 12px; left: 24px; display: flex; gap: 6px; }
+  #board-tools button, #menu-button { background: #e8e1ce; color: var(--ink); border: 1px solid var(--rule); padding: 7px 12px; }
+  #current-player { position: absolute; z-index: 2; top: 12px; right: 24px; margin: 0; padding: 7px 13px;
+    border: 1px solid var(--rule); border-left: 4px solid var(--player); border-radius: 3px;
+    background: var(--paper); pointer-events: none; }
+  #tile-tip { position: absolute; z-index: 3; width: min(260px, calc(100% - 16px)); margin: 0; padding: 12px;
+    border: 1px solid var(--rule); border-radius: 3px; background: var(--paper); box-shadow: 0 4px 12px #3b312626;
+    color: var(--ink); pointer-events: none; }
+  #tile-tip strong, #tile-tip span { display: block; }
+  #tile-tip span { margin-top: 4px; font-size: .88rem; color: #4d473d; }
+  #game-menu menu { list-style: none; display: grid; gap: 8px; margin: 16px 0 0; padding: 0; }
+  #game-menu menu button { width: 100%; }
+  button.secondary { background: #dfd7c2; color: var(--ink); }
+  #tile-select { font: inherit; max-width: 100%; }
+  #overview[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+  dialog[data-event="true"]::backdrop { background: #29231938; }
+  #result[data-event="true"] #result-title {
+    margin: 0; font-size: 1.1rem; font-weight: 500; color: #554c3e;
+  }
+  #result[data-event="true"] #result-value {
+    margin: .1em 0 .35em; font-family: Oswald, "Arial Narrow", sans-serif;
+    font-weight: 700; line-height: 1.12;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (min-width: 900px) { dialog[data-event="true"] { margin: auto 5vw auto auto; } }
+  @media (max-width: 899px) { dialog[data-event="true"] { margin: auto auto 5vh; } }
+  button { background: var(--accent); color: #fff9ec; border: 0; border-radius: 3px; padding: 8px 24px; font-size: 1rem; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  dialog { width: min(380px, 92vw); border: 1px solid var(--rule); border-top: 5px solid var(--accent); border-radius: 3px;
+    background: var(--paper); text-align: center; padding: 24px; color: var(--ink); }
+  dialog::backdrop { background: #2923198c; }
+  #main-menu h2 { margin: 0 0 12px; }
+  #main-menu h2 img { display: block; width: min(100%, 320px); margin: auto; }
+  #setup-back { margin-top: 8px; }
+  #setup { width: min(480px, 92vw); padding: 28px; }
+  #setup h2 { margin: 0 0 22px; font-size: clamp(24px, 5vw, 36px); }
+  #setup fieldset { border: 0; padding: 0; margin: 0 0 20px; }
+  #setup legend { margin: 0 auto 10px; color: #514a3e; }
+  .player-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .player-options label { display: grid; justify-items: center; padding: 9px; gap: 4px; border: 1px solid var(--rule); border-radius: 3px; cursor: pointer; }
+  .player-options label:has(:checked) { border-color: var(--accent); background: #e9e0ca; }
+  .player-options input { margin: 0; accent-color: var(--accent); }
+  #start { width: 100%; }
+  .gain { color: #275839; }
+  .loss { color: #a4332d; }
+  @media (max-width: 680px) {
+    header { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+
+    #menu-button { grid-area: 1 / 2; }
+    #board-tools { top: 10px; left: 10px; }
+    #current-player { top: 52px; right: 10px; }
+  }
+  /* Dashboard controls framed as a racing pit board. */
+  header, footer { position: relative; z-index: 4; color: #f5efe4; background: #252935; }
+  header {
+    background: linear-gradient(180deg, #303542 0%, #232731 80%);
+    border-bottom: 3px solid #4d3940;
+  }
+  h1 { padding-left: 10px; border-left: 4px solid #d9554b; letter-spacing: .055em; }
+  footer {
+    min-height: 62px; border-top: 2px solid #666471;
+    background: linear-gradient(180deg, #353946 0%, #222631 78%);
+  }
+
+  #board-tools button, #menu-button {
+    color: #fff3d9; background: #2f3543; border-color: #606474;
+    box-shadow: inset 0 -2px 0 #1d212a;
+  }
+  #current-player {
+    color: #fff3d9; background: #2b303b; border-color: #606474;
+    border-left-color: var(--player); box-shadow: 0 3px 6px #27231938;
+  }
+  #turn, #dice {
+    align-self: center; width: max-content; max-width: 100%; padding: 4px 11px;
+    background: #1f232b; border: 1px solid #535766; border-radius: 3px; color: #f6ebd6;
+  }
+  #dice { justify-self: end; }
+  #roll, #start {
+    position: relative; isolation: isolate; border: 0; border-radius: 0; color: #251d17;
+    background: #715428; clip-path: polygon(8% 0, 96% 0, 100% 13%, 100% 81%, 92% 100%, 4% 100%, 0 86%, 0 17%);
+    font-weight: 700; transition: transform 125ms ease, filter 125ms ease;
+  }
+  #roll::before, #start::before {
+    content: ""; position: absolute; z-index: -1; inset: 0 0 6px;
+    background: linear-gradient(180deg, #ffe597, #fcd257 52%, #e4aa39);
+    clip-path: polygon(8% 0, 96% 0, 100% 14%, 100% 82%, 92% 100%, 4% 100%, 0 86%, 0 17%);
+  }
+  #roll { min-width: clamp(144px, 19vw, 224px); margin-top: -19px; padding: 9px 24px 14px; font-size: clamp(1.35rem, 3vw, 1.85rem); }
+  #roll:hover:not(:disabled), #start:hover { filter: brightness(1.08); }
+  #roll:active:not(:disabled), #start:active { transform: translateY(4px); }
+  #roll:focus-visible, #start:focus-visible { outline: 0; filter: brightness(1.19) drop-shadow(0 0 3px #fff2a1); }
+  #roll:disabled { opacity: .63; filter: saturate(.52); }
+  dialog {
+    border: 0; border-top: 5px solid #cc5348; background: #f5efdf;
+    box-shadow: 0 9px 0 #342d2b9e, 0 16px 30px #241d2473;
+  }
+  #setup, #game-menu { color: #f7ecd9; background: #292d38; }
+  #setup h2, #game-menu h2 { letter-spacing: .055em; }
+  #setup legend { color: #e4d9c1; }
+  .player-options label { border-color: #707174; background: #363945; }
+  .player-options label:has(:checked) { border-color: #f4ca65; background: #47434a; color: #ffe3a1; }
+  .player-options input { accent-color: #f4ca65; }
+  #start { padding-bottom: 13px; }
+  #result[data-event="true"] #result-title {
+    color: #f5ead7; background: #303541; padding: 7px 8px; letter-spacing: .06em;
+  }
+  #result[data-event="true"] #result-value { margin-top: .22em; }
+  @media (max-width: 560px) {
+    header, footer { padding-inline: 10px; }
+    footer { gap: 5px; }
+    #turn, #dice { padding-inline: 4px; font-size: .83rem; }
+    #roll { min-width: 110px; padding-inline: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #roll, #start { transition: none; } }
+  /* Weather forecast board, change banner and wet-tyre pit call. */
+  #weather {
+    position: absolute; z-index: 3; top: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: stretch; margin: 0; pointer-events: none;
+    font-family: Oswald, "Arial Narrow", sans-serif; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: #fff6e5; background: #262935; border: 1px solid #72778a; border-radius: 3px; box-shadow: 0 2px 3px #211f3659;
+  }
+  #weather[hidden] { display: none; }
+  #weather > span { display: flex; align-items: center; gap: 6px; padding: 4px 11px; white-space: nowrap; }
+  #weather .now { border-left: 4px solid var(--weather, #f4ca65); }
+  #weather .now b { font-size: 1.25em; }
+  #weather .next { color: #c3c6d6; background: #1b1e28; font-size: .85em; }
+  #weather-banner {
+    position: absolute; z-index: 4; top: 64px; left: 50%; transform: translateX(-50%);
+    width: min(440px, calc(100% - 32px)); margin: 0; padding: 10px 16px; text-align: center; pointer-events: none;
+    color: #fff6e5; background: #262935f0; border: 1px solid #72778a; border-top: 4px solid var(--weather, #f4ca65);
+    border-radius: 3px; box-shadow: 0 6px 18px #16141f66; animation: weather-in 320ms ease-out;
+  }
+  #weather-banner[hidden] { display: none; }
+  #weather-banner strong { display: block; font-family: Oswald, "Arial Narrow", sans-serif; font-size: 1.35rem; text-transform: uppercase; letter-spacing: .05em; }
+  #weather-banner span { font-size: .9rem; color: #e1e2ec; }
+  @keyframes weather-in { from { opacity: 0; transform: translate(-50%, -10px); } }
+  #wets { padding: 6px 12px; font-size: .9rem; color: #10202f; background: #8fd0ff; border-radius: 3px; }
+  #wets[hidden] { display: none; }
+  .grid-driver small { margin-left: .4em; padding: 0 .3em; border-radius: 2px; font-size: .72em; color: #10202f; background: #8fd0ff; }
+  @media (max-width: 680px) {
+    #weather { top: auto; bottom: 10px; font-size: .78rem; }
+    #weather-banner { top: auto; bottom: 200px; }
+    /* On phones the footer is too narrow: float the wet-tyre button above the weather strip. */
+    #wets { position: fixed; left: 50%; bottom: 142px; transform: translateX(-50%); z-index: 5; white-space: nowrap; font-size: 1rem; padding: 8px 16px; }
+  }
+  /* Garage choice, Grand Prix standings and credits. */
+  #result-list { list-style: none; margin: 4px 0 16px; padding: 0; display: grid; gap: 6px; text-align: left; }
+  #result-list[hidden], #upgrade[hidden] { display: none; }
+  #result-list li { display: grid; grid-template-columns: 2.4em 1fr auto; align-items: center; gap: 8px; padding: 6px 10px;
+    border-left: 5px solid var(--player); border-radius: 3px; background: #e9e0ca;
+    font-family: Oswald, "Arial Narrow", sans-serif; font-weight: 700; }
+  #result-list li b { font-size: 1.25rem; }
+  #result-list li small { display: block; font-weight: 400; color: #5c5446; }
+  #result-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  #upgrade { background: #2f6b47; }
+  #result[data-kind="awaitingGarage"] #result-value, #result[data-kind="awaitingGrandPrix"] #result-value {
+    font: 400 .95rem/1.4 system-ui, sans-serif; margin: 0 0 14px; }
+  #result[data-kind="awaitingGrandPrix"] { width: min(420px, 92vw); }
+  #result[data-kind="awaitingGrandPrix"]::backdrop, #result[data-kind="awaitingGarage"]::backdrop { background: #29231930; }
+  @media (min-width: 900px) {
+    #result[data-kind="awaitingGrandPrix"], #result[data-kind="awaitingGarage"] { margin: auto 4vw auto auto; }
+  }
+  .grid-driver .level { margin-left: .4em; padding: 0 .3em; border-radius: 2px; font-size: .72em; color: #1f232b; background: #f4ca65; }
+  .grid-driver .level.up { background: #9fd6a5; }
+  .grid-driver .level.down { background: #e39a8f; }
+  .credits { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 8px; text-align: left; font-size: .9rem; }
+  .credits strong { display: block; font-family: Oswald, "Arial Narrow", sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+  #credits { width: min(480px, 92vw); }
+  /* Dashboard chrome drawn for this project with CSS gradients and inline vector icons. */
+  header {
+    background: linear-gradient(180deg, #2c2c2c 0%, #1b1b1b 85%, #111 100%);
+    border-bottom-color: #141414;
+  }
+  #players {
+    position: absolute; top: 12px; left: 16px; z-index: 3;
+    display: grid; gap: 3px; width: clamp(132px, 18vw, 203px);
+    margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  #players[hidden] { display: none; }
+  .player {
+    display: grid; grid-template-columns: 2.1em 1fr minmax(3em,auto); align-items: center;
+    padding: 0; gap: .42em; min-height: 29px; border: 1px solid #72778a;
+    border-left: 4px solid var(--player); border-radius: 3px;
+    background: #262935; color: #fff6e5; box-shadow: 0 2px 3px #211f3659;
+  }
+  .player[aria-current="true"] { background: #3f4355; border-color: var(--player); }
+  .grid-position { text-align: center; padding-block: 4px; background: #171a23; color: #cccddd; }
+  .grid-driver { color: #fff7e9; white-space: nowrap; }
+  .grid-coins { color: #ffe097; text-align: right; padding-right: .5em; white-space: nowrap; }
+  .grid-coins::before {
+    content: ""; width: .75em; height: .75em; display: inline-block; margin-right: .32em;
+    background: url("./art/icon-coin.png") center / contain no-repeat;
+  }
+  @media (max-width: 560px) {
+    #players { top: 9px; left: 8px; font-size: .78rem; width: 114px; }
+    .player { min-height: 24px; }
+  }
+  #menu-button {
+    padding: 0; width: 46px; height: 38px; border: 0; box-shadow: none; font-size: 0;
+    background: #222 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 27'%3E%3Cpath d='M3 6h22M3 13.5h22M3 21h22' stroke='%23fff3d9' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") center / 28px 27px no-repeat;
+  }
+  footer {
+    min-height: 86px; background: linear-gradient(180deg, #2e3040 0%, #242534 40%, #1b1c27 100%);
+    border-top: 2px solid #eee9e3;
+  }
+  .footer-side { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .footer-side:last-child { justify-content: flex-end; }
+  .footer-tool {
+    display: grid; justify-items: center; gap: 2px; padding: 0 7px; font-size: .85rem;
+    color: #fff; background: transparent;
+  }
+  .footer-tool::before {
+    content: ""; display: block; width: 38px; height: 37px;
+    background: center / contain no-repeat;
+  }
+  #overview::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 37'%3E%3Crect x='4' y='4' width='30' height='29' rx='3' fill='none' stroke='%23f4ca65' stroke-width='3'/%3E%3Crect x='11' y='11' width='16' height='15' rx='7' fill='none' stroke='%23fff3d9' stroke-width='2.5'/%3E%3Cpath d='M4 12h7M4 25h7M27 12h7M27 25h7' stroke='%23f4ca65' stroke-width='2'/%3E%3C/svg%3E"); }
+  #sound-button::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 37'%3E%3Cpath d='M6 14h7l9-8v25l-9-8H6z' fill='%23f4ca65'/%3E%3Cpath d='M27 13.5a7 7 0 0 1 0 10M30.5 9.5a12.5 12.5 0 0 1 0 18' fill='none' stroke='%23fff3d9' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+  #sound-button[aria-pressed="true"]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 37'%3E%3Cpath d='M6 14h7l9-8v25l-9-8H6z' fill='%238b8fa3'/%3E%3Cpath d='M26 14l9 9M35 14l-9 9' stroke='%23ff7a6e' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E"); }
+  #guide-button::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 37'%3E%3Cpath d='M6 7h11a3 3 0 0 1 2 1v23a3 3 0 0 0-2-1H6z' fill='%23f4ca65'/%3E%3Cpath d='M32 7H21a3 3 0 0 0-2 1v23a3 3 0 0 1 2-1h11z' fill='%23fff3d9'/%3E%3Cpath d='M23 13h6M23 18h6M23 23h4' stroke='%23252935' stroke-width='2'/%3E%3C/svg%3E"); }
+  #overview[aria-pressed="true"] { outline-color: #f3d755; }
+  #roll {
+    align-self: end; justify-self: center; display: grid; place-items: center;
+    width: clamp(74px, 11vw, 116px); min-width: 0; aspect-ratio: 1;
+    margin-top: -36px; margin-bottom: 2px; padding: 0;
+    border: 0; background: transparent; clip-path: none;
+    filter: drop-shadow(0 5px 2px #171323a0);
+  }
+  #roll::before { content: none; }
+  #roll img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+    filter: drop-shadow(2px 0 #09080c) drop-shadow(-2px 0 #09080c)
+      drop-shadow(0 2px #09080c) drop-shadow(0 -2px #09080c); }
+  #roll:hover:not(:disabled) { filter: brightness(1.08) drop-shadow(0 5px 3px #171323a0); }
+  #roll:focus-visible { filter: brightness(1.19) drop-shadow(0 0 4px #fff2a1); }
+  #roll:disabled { opacity: .53; filter: saturate(.64); }
+  #result[data-event="true"] {
+    --event-accent: #a73544;
+    width: min(410px, 91vw); margin: auto; padding: 0;
+    border: 3px solid #171520; border-radius: 19px;
+    background: #242632; color: #fff5e7; overflow: hidden;
+    cursor: pointer;
+  }
+  #result[data-event="true"][data-outcome="gain"] { --event-accent: #237653; }
+  #result[data-event="true"] #result-title {
+    background: var(--event-accent); color: #fff5e7;
+    margin: 0; padding: 12px 14px; font: 700 1.18rem Oswald, sans-serif;
+    letter-spacing: .04em;
+  }
+  #result-banner img { display: block; width: 100%; aspect-ratio: 12 / 5; object-fit: cover; }
+  #result-banner[hidden], #result-description[hidden], #confirm[hidden] { display: none; }
+  /* Weather layer over the event art: rain streaks and a cold overcast, fog haze, heatwave glow. */
+  #result-banner { position: relative; overflow: hidden; }
+  #result-banner::before, #result-banner::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; }
+  #result-banner[data-weather="rain"]::after { opacity: 1; background: linear-gradient(180deg, #24324f8c, #1b2a4033 55%, #0e182866); mix-blend-mode: multiply; }
+  #result-banner[data-weather="rain"]::before { opacity: .55; z-index: 1; inset: -40% 0 0;
+    background: repeating-linear-gradient(103deg, transparent 0 13px, #dcecff 13px 14px, transparent 14px 31px),
+      repeating-linear-gradient(98deg, transparent 0 21px, #dcecffaa 21px 22px, transparent 22px 47px);
+    background-size: 100% 60px, 100% 90px; animation: card-rain .45s linear infinite; }
+  @keyframes card-rain { to { transform: translate(-6px, 60px); } }
+  #result-banner[data-weather="fog"]::after { opacity: 1; background: linear-gradient(180deg, #e8edf280, #dfe5ea40 50%, #eef2f599); }
+  #result-banner[data-weather="fog"] img { filter: saturate(.7) contrast(.88); }
+  #result-banner[data-weather="heat"]::after { opacity: 1; background: radial-gradient(circle at 85% 0%, #fff2a8aa, transparent 45%), linear-gradient(180deg, #ff8a3d55, #ff4d2a40); mix-blend-mode: screen; }
+  #result-banner[data-weather="heat"] img { filter: saturate(1.2) sepia(.15); }
+  #result-banner[data-weather="rain"] img { filter: saturate(.75) brightness(.92); }
+  @media (prefers-reduced-motion: reduce) { #result-banner::before { animation: none; } }
+  #result-description { padding: 11px 17px 13px; margin: 0; font-size: .95rem; line-height: 1.4; }
+  #result[data-event="true"] #result-value {
+    width: fit-content; max-width: calc(100% - 2rem); box-sizing: border-box;
+    margin: 0 auto 14px; padding: .28em .72em .36em; border-radius: .45em;
+    background: var(--event-accent); color: #fff6d5;
+    font-size: clamp(1.55rem, 4.6vw, 1.9rem); font-weight: 700;
+  }
+  @media (max-width: 560px) {
+    .footer-side { gap: 4px; }
+    .footer-tool { padding-inline: 3px; font-size: .68rem; }
+    .footer-tool::before { width: 28px; height: 27px; }
+    #roll { margin-top: -21px; }
+  }
+  /* Chunky cartoon theme (see the art style spec): Lilita One display type, thick ink outlines,
+     raised buttons with a hard bottom shadow, saturated candy colours on a deep violet frame. */
+  :root { --ink-line: #1b1530; --frame-a: #3b2f7a; --frame-b: #241c52; --candy-yellow: #ffd23f; --candy-orange: #f5a623; }
+  h1, h2, button, #turn, #dice, #players, #current-player, #tile-tip strong, #feedback, #weather,
+  #weather-banner strong, #result-list li, .credits strong, #result[data-event="true"] #result-title {
+    font-family: "Lilita One", Oswald, "Arial Rounded MT Bold", sans-serif; font-weight: 400; letter-spacing: .03em;
+  }
+  h1, h2, #feedback, #weather-banner strong, #result[data-event="true"] #result-value, #result[data-kind="finished"] #result-value {
+    text-shadow: -2px -2px 0 var(--ink-line), 2px -2px 0 var(--ink-line), -2px 2px 0 var(--ink-line), 2px 2px 0 var(--ink-line), 0 4px 0 var(--ink-line);
+  }
+  h1 { color: #fff; border-left: 0; padding-left: 0; font-size: clamp(20px, 3vw, 32px); }
+  header { background: linear-gradient(180deg, var(--frame-a), var(--frame-b)); border-bottom: 4px solid var(--ink-line); }
+  footer { background: linear-gradient(180deg, var(--frame-a) 0%, var(--frame-b) 100%); border-top: 4px solid var(--ink-line); }
+  #menu-button { border: 3px solid var(--ink-line); border-radius: 12px; background-color: #5a49b8; box-shadow: 0 4px 0 var(--ink-line); }
+  .player, #current-player, #weather, #turn, #dice, #tile-tip, #weather-banner {
+    border: 3px solid var(--ink-line); border-radius: 12px; box-shadow: 0 4px 0 var(--ink-line);
+  }
+  .player { border-left: 8px solid var(--player); background: #2d2560; }
+  .player[aria-current="true"] { background: #4a3d9a; border-color: var(--ink-line); border-left-color: var(--player); }
+  .grid-position { background: var(--ink-line); border-radius: 6px 0 0 6px; color: #fff; }
+  .grid-coins { color: var(--candy-yellow); }
+  #current-player { border-left: 8px solid var(--player); background: #2d2560; color: #fff; }
+  #weather { background: #2d2560; }
+  #weather .now { border-left: 0; background: var(--weather, #f4ca65); color: var(--ink-line); border-radius: 8px 0 0 8px; }
+  #weather .next { background: #2d2560; color: #d9d4ff; border-radius: 0 8px 8px 0; }
+  #turn, #dice { background: #2d2560; color: #fff; }
+  button { border: 3px solid var(--ink-line); border-radius: 14px; box-shadow: 0 5px 0 var(--ink-line);
+    transition: transform 90ms ease, box-shadow 90ms ease; }
+  button:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink-line); }
+  #confirm, #start, #game-menu menu button:not(.secondary), #credits form button, #tile-guide form button {
+    color: var(--ink-line); background: linear-gradient(180deg, #ffe56e 0%, var(--candy-yellow) 45%, var(--candy-orange) 100%);
+    clip-path: none; border: 3px solid var(--ink-line); border-radius: 14px; box-shadow: 0 5px 0 var(--ink-line);
+  }
+  #start { padding: 10px 24px; font-size: 1.3rem; }
+  #start::before { content: none; }
+  button.secondary, #upgrade { color: #fff; background: linear-gradient(180deg, #6cc4ff 0%, #2f8ef0 100%); }
+  #upgrade { background: linear-gradient(180deg, #7be495 0%, #2fb35f 100%); color: var(--ink-line); }
+  #wets { border: 3px solid var(--ink-line); border-radius: 12px; box-shadow: 0 4px 0 var(--ink-line); background: linear-gradient(180deg, #a6dcff, #4fa9f5); }
+  .footer-tool { border: 0; box-shadow: none; text-shadow: 0 2px 0 var(--ink-line); }
+  .footer-tool:active:not(:disabled) { transform: none; box-shadow: none; }
+  #roll { border: 0; box-shadow: none; }
+  dialog { border: 4px solid var(--ink-line); border-radius: 20px; box-shadow: 0 8px 0 var(--ink-line), 0 18px 30px #120c2e80; }
+  #setup, #game-menu, #credits, #tile-guide { background: linear-gradient(180deg, #3d3184, #2a2160); color: #fff; }
+  #setup h2, #game-menu h2, #credits h2, #tile-guide h2 { color: #fff; }
+  .player-options label { border: 3px solid var(--ink-line); border-radius: 12px; background: #4a3d9a; box-shadow: 0 4px 0 var(--ink-line); }
+  .player-options label:has(:checked) { background: var(--candy-yellow); color: var(--ink-line); border-color: var(--ink-line); }
+  #result[data-kind="awaitingGarage"], #result[data-kind="awaitingGrandPrix"], #result[data-kind="finished"] {
+    background: #fff7e3; }
+  #result[data-kind="awaitingGarage"] h2, #result[data-kind="awaitingGrandPrix"] h2, #result[data-kind="finished"] h2 { color: #fff; }
+  #result-list li { border: 3px solid var(--ink-line); border-left: 8px solid var(--player); border-radius: 12px; background: #fff; }
+  #result-list li small { font-family: system-ui, sans-serif; }
+  #result[data-event="true"] { border-width: 4px; border-color: var(--ink-line); border-radius: 20px; }
+  /* Codex-generated sticker icons. */
+  .grid-coins::before { width: 1.05em; height: 1.05em; vertical-align: -.2em; }
+  #weather-icon { display: inline-block; width: 1.7em; height: 1.7em; margin: -6px 0; background: center / contain no-repeat; }
+  #weather-banner strong img { width: 1.8em; height: 1.8em; vertical-align: -.5em; margin-right: .2em; }
+  #wets, #upgrade { display: inline-flex; align-items: center; gap: 6px; }
+  #wets::before, #upgrade::before { content: ""; width: 1.7em; height: 1.7em; margin: -6px 0; background: center / contain no-repeat; }
+  #wets::before { background-image: url("./art/icon-wets.png"); }
+  #upgrade::before { background-image: url("./art/icon-garage.png"); }
+  #wets[hidden], #upgrade[hidden] { display: none; }
+  #result[data-kind="awaitingGrandPrix"] h2::before { content: ""; display: block; width: 84px; height: 84px; margin: -8px auto 4px;
+    background: url("./art/icon-trophy.png") center / contain no-repeat; }
+  #setup h2 { width: min(420px, 100%); aspect-ratio: 2 / 1; margin: -14px auto 10px; padding-top: 27.5%;
+    background: url("./art/title-emblem.png") center / contain no-repeat; font-size: clamp(16px, 3.4vw, 24px);
+    line-height: 1.1; box-sizing: border-box; }
+  /* Main menu: nine sticker buttons on the title emblem. */
+  #main-menu { width: min(620px, 94vw); padding: 18px 22px 24px; background: linear-gradient(180deg, #3d3184, #2a2160); color: #fff; }
+  #main-menu h2 { width: min(380px, 100%); aspect-ratio: 2 / 1; margin: -10px auto 6px; display: flex; align-items: center; justify-content: center; padding: 4% 22% 0; box-sizing: border-box; text-align: center;
+    background: url("./art/title-emblem.png") center / contain no-repeat; font-size: clamp(13px, 2.6vw, 21px); line-height: 1.1; color: #fff; }
+  .menu-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .menu-grid button { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 8px 6px 10px; font-size: 1.05rem;
+    color: #fff; background: linear-gradient(180deg, #5a49b8, #3d3184); text-shadow: 0 2px 0 var(--ink-line); }
+  .menu-grid button[data-menu="start"] { background: linear-gradient(180deg, #ffe56e, var(--candy-yellow) 45%, var(--candy-orange)); color: var(--ink-line); text-shadow: none; }
+  .menu-grid img { width: clamp(56px, 12vw, 92px); height: clamp(56px, 12vw, 92px); object-fit: contain; pointer-events: none; }
+  .menu-grid button:hover { filter: brightness(1.1); }
+  .menu-grid button:focus-visible, .player-options input:focus-visible {
+    outline: 2px solid #fff5dc;
+    outline-offset: -5px;
+  }
+  #menu-panel { width: min(460px, 92vw); background: linear-gradient(180deg, #3d3184, #2a2160); color: #fff; text-align: left; }
+  #menu-panel h2 { text-align: center; color: #fff; margin: 0 0 10px; }
+  #menu-panel-icon { display: block; width: 96px; height: 96px; margin: -6px auto 0; object-fit: contain; }
+  #menu-panel-body { line-height: 1.45; font-size: .95rem; }
+  #menu-panel-body table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  #menu-panel-body td, #menu-panel-body th { padding: 5px 6px; border-bottom: 1px solid #ffffff2a; text-align: left; }
+  #menu-panel-body .done { color: #7dff9b; }
+  #menu-panel-body select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 3px solid var(--ink-line); }
+  #menu-panel-body label { display: grid; gap: 6px; margin: 12px 0; }
+  #menu-panel-body input[type="range"] { width: 100%; accent-color: var(--candy-yellow); }
+  .panel-actions { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+  #menu-panel-action[hidden] { display: none; }
+  #setup-back { width: 100%; margin-top: 10px; }
+  #feedback .gain { color: #7dff9b; }
+  #feedback .loss { color: #ff7a6e; }
+  #tile-tip { background: #2d2560; color: #fff; }
+  /* Shown only when the page is opened straight from disk, where modules cannot load. */
+  #file-notice { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; gap: 10px;
+    margin: 0; padding: 24px; text-align: center; color: #fff; background: #2a2160; }
+  #file-notice strong { font-family: "Lilita One", Oswald, sans-serif; font-size: 1.4rem; letter-spacing: .03em; }
+  #file-notice code { padding: 2px 7px; border-radius: 6px; background: #1b1530; color: var(--candy-yellow); }
+  #tile-tip span { color: #ddd8ff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Moto Tycoon</h1>
+  <button id="menu-button" type="button" aria-label="Game Menu" aria-haspopup="dialog" hidden>Game Menu</button>
+</header>
+<main id="viewport" aria-label="Racing board">
+  <ol id="players" aria-label="Standings by coins" hidden></ol>
+  <div id="feedback" aria-hidden="true"></div>
+  <p id="current-player" hidden></p>
+  <p id="weather" aria-live="polite" hidden><span class="now"><b id="weather-icon"></b><span id="weather-name"></span></span><span class="next" id="weather-next"></span></p>
+  <p id="weather-banner" role="status" hidden><strong id="weather-banner-title"></strong><span id="weather-banner-body"></span></p>
+  <div id="tile-tip" role="tooltip" hidden><strong id="tile-tip-title"></strong><span id="tile-tip-body"></span></div>
+</main>
+<footer>
+  <div class="footer-side">
+    <span id="turn" role="status">Loading board…</span>
+    <button class="footer-tool" id="overview" type="button" aria-pressed="false" disabled>Board View</button>
+    <button class="footer-tool" id="sound-button" type="button" aria-pressed="false">Sound On</button>
+    <button id="wets" type="button" hidden>Fit Wet Tyres · −50</button>
+  </div>
+  <button id="roll" aria-label="Roll Dice" disabled><img src="./art/roll-die.png" alt=""></button>
+  <div class="footer-side">
+    <button class="footer-tool" id="guide-button" type="button" aria-haspopup="dialog" disabled>Tile Guide</button>
+    <span id="dice">Dice —</span>
+  </div>
+</footer>
+<dialog id="main-menu" aria-labelledby="main-menu-title" closedby="none">
+  <h2 id="main-menu-title">Moto Tycoon</h2>
+  <ul class="menu-grid">
+    <li><button type="button" data-menu="start"><img src="./art/menu-start.png" alt="">Classic Tycoon</button></li>
+    <li><button type="button" data-menu="garage"><img src="./art/menu-garage.png" alt="">Garage</button></li>
+    <li><button type="button" data-menu="career"><img src="./art/menu-career.png" alt="">Career</button></li>
+    <li><button type="button" data-menu="pvp"><img src="./art/menu-pvp.png" alt="">PvP</button></li>
+    <li><button type="button" data-menu="upgrade"><img src="./art/menu-upgrade.png" alt="">Upgrade</button></li>
+    <li><button type="button" data-menu="shop"><img src="./art/menu-shop.png" alt="">Shop</button></li>
+    <li><button type="button" data-menu="ranked"><img src="./art/menu-ranked.png" alt="">Ranked</button></li>
+    <li><button type="button" data-menu="tasks"><img src="./art/menu-tasks.png" alt="">Tasks</button></li>
+    <li><button type="button" data-menu="settings"><img src="./art/menu-settings.png" alt="">Settings</button></li>
+  </ul>
+</dialog>
+<dialog id="menu-panel" aria-labelledby="menu-panel-title">
+  <img id="menu-panel-icon" alt="">
+  <h2 id="menu-panel-title"></h2>
+  <div id="menu-panel-body"></div>
+  <form method="dialog" class="panel-actions"><button id="menu-panel-action" type="button" hidden></button><button class="secondary">Back</button></form>
+</dialog>
+<dialog id="setup" aria-labelledby="setup-title">
+  <form id="setup-form">
+    <h2 id="setup-title">Moto Tycoon</h2>
+    <fieldset>
+      <legend>Number of players</legend>
+      <div class="player-options">
+        <label><input type="radio" name="playerCount" value="2">2 players</label>
+        <label><input type="radio" name="playerCount" value="3">3 players</label>
+        <label><input type="radio" name="playerCount" value="4" checked>4 players</label>
+      </div>
+    </fieldset>
+    <button id="start" type="submit">Start Game</button>
+    <button id="setup-back" class="secondary" type="button">Back</button>
+  </form>
+</dialog>
+<dialog id="result" aria-labelledby="result-title" aria-describedby="result-description result-value">
+  <h2 id="result-title"></h2>
+  <div id="result-banner" hidden></div>
+  <p id="result-description" hidden></p>
+  <p id="result-value"></p><ol id="result-list" hidden></ol>
+  <div id="result-actions"><button id="upgrade" type="button" hidden>Upgrade</button><button id="confirm">Play Again</button></div>
+</dialog>
+<dialog id="game-menu" aria-labelledby="menu-title">
+  <h2 id="menu-title">Game Menu</h2>
+  <p>Restarting or exiting ends this race.</p>
+  <menu>
+    <li><button id="resume" type="button" autofocus>Resume</button></li>
+    <li><button id="restart" class="secondary" type="button">Restart Race</button></li>
+    <li><button id="exit" class="secondary" type="button">Main Menu</button></li>
+    <li><button id="credits-button" class="secondary" type="button">Credits</button></li>
+  </menu>
+</dialog>
+<dialog id="tile-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">Tile Guide</h2>
+  <label for="tile-select">Choose a tile</label>
+  <select id="tile-select"></select>
+  <p id="guide-story"></p>
+  <p id="guide-effect"></p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="credits" aria-labelledby="credits-title">
+  <h2 id="credits-title">Credits</h2>
+  <ul class="credits">
+    <li><strong>Game design &amp; direction</strong> xiaohuoli</li>
+    <li><strong>Code</strong> written with AI coding agents (OpenAI Codex, Claude Code), reviewed and play-tested by the author</li>
+    <li><strong>Event card art and helmets</strong> generated in a local ComfyUI workflow, then reviewed by the author</li>
+    <li><strong>Icons, grass and asphalt textures</strong> generated with Codex image generation (OpenAI); <strong>title emblem</strong> generated with MiniMax image generation; selected and exported by the author</li>
+    <li><strong>Engine</strong> Three.js 0.180.0 (MIT) · cannon-es 0.20.0 (MIT) dice physics</li>
+    <li><strong>Board, bikes, venue, weather, icons</strong> procedural geometry and vector art made for this game</li>
+    <li><strong>Sky lighting</strong> Poly Haven, CC0 — Greg Zaal</li>
+    <li><strong>Fonts</strong> Lilita One and Oswald, SIL Open Font License 1.1</li>
+    <li><strong>Circuit layout</strong> inspired by WeatherTech Raceway Laguna Seca</li>
+  </ul>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script>
+  // Browsers block ES modules and texture loading on file://, so the game would silently show an
+  // empty board. Say what to do instead. This is a classic script so it runs even when the module cannot.
+  if (location.protocol === 'file:') {
+    document.getElementById('turn').textContent = 'Start the local server';
+    var notice = document.createElement('p');
+    notice.id = 'file-notice';
+    notice.innerHTML = '<strong>This game cannot run from a local file</strong>' +
+      '<span>Run <code>node serve.mjs</code> in this folder, then open ' +
+      '<code>http://127.0.0.1:4173</code></span>';
+    document.getElementById('viewport').appendChild(notice);
+  }
+</script>
+<script type="importmap">{"imports":{"three":"./three/three.module.js"}}</script>
+<script type="module" src="./main.mjs"></script>
+</body>
+</html>
