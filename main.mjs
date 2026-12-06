@@ -281,7 +281,7 @@ function render() {
       confirm.textContent = 'Take +' + weatherAmount(gameState.weather, 'income', tileAmounts.income);
       upgrade.textContent = 'Upgrade · −' + garage.cost;
       upgrade.hidden = false;
-      // Show the bike the rider owns: a rookie bike at level 0, full race spec at the top level.
+      // Show the bike this upgrade would hand over: a rookie bike at level 0, full race spec at the top level.
       bikeImage.src = './art/bikes/bike-level-' + Math.min(garage.maxLevel, active.upgrades + 1) + '.png';
       bikeImage.hidden = false;
     } else {
