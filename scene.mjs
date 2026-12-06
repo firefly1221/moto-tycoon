@@ -1886,6 +1886,41 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       bike.add(hub);
     }
 
+    // Upgrade tiers: a sport kit at bike level 2 and a full race spec at level 3.
+    // The tier parts live in their own groups so they can be swapped per rider.
+    const tierPaint = new THREE.MeshStandardMaterial({ color, metalness: .38, roughness: .18 });
+    const tierGold = new THREE.MeshStandardMaterial({ color: '#f4ca65', metalness: .62, roughness: .24 });
+    const tierCarbon = new THREE.MeshStandardMaterial({ color: '#171b22', metalness: .12, roughness: .62 });
+    const buildTier = (parts) => {
+      const group = new THREE.Group();
+      for (const [geometry, material, x, y, z, tilt] of parts) {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x, y, z);
+        if (tilt) mesh.rotation.x = tilt;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+      batchMeshes(group, [...group.children]);
+      mergeBySignature(group, [...group.children]);
+      return group;
+    };
+    const tier2 = buildTier([
+      [new THREE.BoxGeometry(.085, .060, .075), tierPaint, 0, .132, .170],
+      [new THREE.CylinderGeometry(.031, .031, .052, 12).rotateZ(Math.PI / 2), tierPaint, 0, .050, .168],
+      [new THREE.CylinderGeometry(.035, .035, .054, 12).rotateZ(Math.PI / 2), tierPaint, 0, .068, -.150],
+      [new THREE.CylinderGeometry(.020, .024, .17, 10).rotateX(Math.PI / 2), tierCarbon, -.042, .076, -.055],
+    ]);
+    const tier3 = buildTier([
+      [new THREE.BoxGeometry(.070, .052, .052), tierPaint, 0, .152, .168],
+      [new THREE.BoxGeometry(.060, .032, .048), tierPaint, 0, .132, -.190],
+      [new THREE.BoxGeometry(.030, .012, .050), tierGold, 0, .150, -.190],
+      [new THREE.BoxGeometry(.012, .040, .046), tierCarbon, .050, .148, .150],
+      [new THREE.BoxGeometry(.012, .040, .046), tierCarbon, -.050, .148, .150],
+    ]);
+    tier2.visible = false;
+    tier3.visible = false;
+
     bike.traverse(mesh => {
       if (!mesh.isMesh || mesh.material === rearLenses) return;
       if ([boxMaterials.get('#20252e'), boxMaterials.get('#272932')].includes(mesh.material)) mesh.material = carbon;
@@ -1895,6 +1930,9 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     });
     batchMeshes(bike, [...bike.children]);
     mergeBySignature(bike, [...bike.children]);
+    bike.add(tier2);
+    bike.add(tier3);
+    bike.userData.tiers = { 2: tier2, 3: tier3 };
     scene.add(bike);
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({
       map: raceFaces.sweat, transparent: true, depthWrite: false, toneMapped: false,
@@ -2003,6 +2041,14 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       const effect = bikes[i];
       const { bike, bubble, rearHalo, racer } = effect;
       bike.visible = i < activeBikes.length;
+      const level = state.players[i]?.upgrades ?? 0;
+      const tier = level >= 2 ? 3 : level >= 1 ? 2 : 1;
+      if (effect.tier !== tier) {
+        effect.tier = tier;
+        const tiers = bike.userData.tiers;
+        tiers[2].visible = tier >= 2;
+        tiers[3].visible = tier >= 3;
+      }
       bubble.visible = false;
       if (!bike.visible) continue;
       rearHalo.visible = tailGlow.opacity > .015;

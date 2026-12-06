@@ -280,6 +280,8 @@
     letter-spacing: .04em;
   }
   #result-banner img { display: block; width: 100%; aspect-ratio: 12 / 5; object-fit: cover; }
+  #result-bike { display: block; width: 200px; margin: 0 auto .2rem; }
+  #result-bike[hidden] { display: none; }
   #result-banner[hidden], #result-description[hidden], #confirm[hidden] { display: none; }
   /* Weather layer over the event art: rain streaks and a cold overcast, fog haze, heatwave glow. */
   #result-banner { position: relative; overflow: hidden; }
@@ -370,8 +372,8 @@
   #wets::before { background-image: url("./art/icon-wets.png"); }
   #upgrade::before { background-image: url("./art/icon-garage.png"); }
   #wets[hidden], #upgrade[hidden] { display: none; }
-  #result[data-kind="awaitingGrandPrix"] h2::before { content: ""; display: block; width: 84px; height: 84px; margin: -8px auto 4px;
-    background: url("./art/icon-trophy.png") center / contain no-repeat; }
+  #result[data-kind="awaitingGrandPrix"] h2::before { content: ""; display: block; width: 132px; height: 132px; margin: -10px auto 2px;
+    background: url("./art/grand-prix-trophy.png") center / contain no-repeat; }
   #setup h2 { width: min(420px, 100%); aspect-ratio: 2 / 1; margin: -14px auto 10px; padding-top: 27.5%;
     background: url("./art/title-emblem.png") center / contain no-repeat; font-size: clamp(16px, 3.4vw, 24px);
     line-height: 1.1; box-sizing: border-box; }
@@ -476,6 +478,7 @@
 </dialog>
 <dialog id="result" aria-labelledby="result-title" aria-describedby="result-description result-value">
   <h2 id="result-title"></h2>
+  <img id="result-bike" alt="" hidden>
   <div id="result-banner" hidden></div>
   <p id="result-description" hidden></p>
   <p id="result-value"></p><ol id="result-list" hidden></ol>

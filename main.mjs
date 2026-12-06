@@ -7,7 +7,7 @@ const elements = Object.fromEntries(
     'result-title', 'result-banner', 'result-description', 'result-value', 'confirm', 'setup', 'setup-form', 'current-player', 'menu-button', 'game-menu',
     'resume', 'restart', 'exit', 'guide-button', 'tile-guide', 'tile-select', 'guide-story', 'guide-effect',
     'tile-tip', 'tile-tip-title', 'tile-tip-body', 'weather', 'weather-icon', 'weather-name', 'weather-next',
-    'weather-banner', 'weather-banner-title', 'weather-banner-body', 'wets', 'result-list', 'upgrade', 'credits', 'sound-button'].map(id => [id, document.getElementById(id)]),
+    'weather-banner', 'weather-banner-title', 'weather-banner-body', 'wets', 'result-list', 'upgrade', 'credits', 'sound-button', 'result-bike'].map(id => [id, document.getElementById(id)]),
 );
 const { viewport, overview, players, feedback, turn, roll, dice, result, confirm, setup } = elements;
 let scene;
@@ -270,6 +270,7 @@ function render() {
     description.hidden = true;
     confirm.hidden = false;
     const title = elements['result-title'];
+    const bikeImage = elements['result-bike'];
     const value = elements['result-value'];
     title.style.textDecoration = '';
     value.className = '';
@@ -280,7 +281,11 @@ function render() {
       confirm.textContent = 'Take +' + weatherAmount(gameState.weather, 'income', tileAmounts.income);
       upgrade.textContent = 'Upgrade · −' + garage.cost;
       upgrade.hidden = false;
+      // Show the bike the rider owns: a rookie bike at level 0, full race spec at the top level.
+      bikeImage.src = './art/bikes/bike-level-' + Math.min(garage.maxLevel, active.upgrades + 1) + '.png';
+      bikeImage.hidden = false;
     } else {
+      bikeImage.hidden = true;
       const { round, weather, results } = gameState.pendingGrandPrix;
       title.textContent = 'Grand Prix · Round ' + round + ' · ' + weatherTypes[weather].name;
       value.textContent = 'Score = bike level × 2 + race form' + (weather === 'rain' ? ' + 2 on wet tyres' : '') + '.';
