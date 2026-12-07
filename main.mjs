@@ -121,9 +121,6 @@ function renderBanner(event) {
   banner.hidden = true;
   banner.replaceChildren();
   if (!event) return;
-  // The card art is drawn in fair weather; CSS lays the current weather over it.
-  banner.dataset.weather = gameState.weather ?? 'sunny';
-
   const rider = gameState.players[gameState.currentPlayerIndex];
   const entry = preloadBanner(event.title, (rider?.upgrades ?? 0) >= proLevel);
   const showDecodedBanner = () => {
@@ -398,6 +395,7 @@ roll.addEventListener('click', () => {
   const completion = rollCompletion;
   completion.then(played => {
     if (completion !== rollCompletion || !played || gameState.phase !== 'rolling') return;
+    audio.play('diceSettle');
     dice.textContent = 'Dice ' + gameState.lastRoll;
     setRollInputLocked(false);
     scheduleTurn(advance, 200);

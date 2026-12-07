@@ -268,7 +268,7 @@
   #roll:disabled { opacity: .53; filter: saturate(.64); }
   #result[data-event="true"] {
     --event-accent: #a73544;
-    width: min(410px, 91vw); margin: auto; padding: 0;
+    width: min(520px, 92vw); margin: auto; padding: 0;
     border: 3px solid #171520; border-radius: 19px;
     background: #242632; color: #fff5e7; overflow: hidden;
     cursor: pointer;
@@ -279,25 +279,16 @@
     margin: 0; padding: 12px 14px; font: 700 1.18rem Oswald, sans-serif;
     letter-spacing: .04em;
   }
-  #result-banner img { display: block; width: 100%; aspect-ratio: 12 / 5; object-fit: cover; }
+  #result-banner img {
+    /* Correct the flattened 832 × 352 exports without cutting off edge subjects. */
+    display: block; width: 100%; height: auto; aspect-ratio: 2.08; object-fit: fill;
+  }
   #result-bike { display: block; width: 200px; margin: 0 auto .2rem; }
   #result-bike[hidden] { display: none; }
   #result-banner[hidden], #result-description[hidden], #confirm[hidden] { display: none; }
-  /* Weather layer over the event art: rain streaks and a cold overcast, fog haze, heatwave glow. */
-  #result-banner { position: relative; overflow: hidden; }
-  #result-banner::before, #result-banner::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; }
-  #result-banner[data-weather="rain"]::after { opacity: 1; background: linear-gradient(180deg, #24324f8c, #1b2a4033 55%, #0e182866); mix-blend-mode: multiply; }
-  #result-banner[data-weather="rain"]::before { opacity: .55; z-index: 1; inset: -40% 0 0;
-    background: repeating-linear-gradient(103deg, transparent 0 13px, #dcecff 13px 14px, transparent 14px 31px),
-      repeating-linear-gradient(98deg, transparent 0 21px, #dcecffaa 21px 22px, transparent 22px 47px);
-    background-size: 100% 60px, 100% 90px; animation: card-rain .45s linear infinite; }
-  @keyframes card-rain { to { transform: translate(-6px, 60px); } }
-  #result-banner[data-weather="fog"]::after { opacity: 1; background: linear-gradient(180deg, #e8edf280, #dfe5ea40 50%, #eef2f599); }
-  #result-banner[data-weather="fog"] img { filter: saturate(.7) contrast(.88); }
-  #result-banner[data-weather="heat"]::after { opacity: 1; background: radial-gradient(circle at 85% 0%, #fff2a8aa, transparent 45%), linear-gradient(180deg, #ff8a3d55, #ff4d2a40); mix-blend-mode: screen; }
-  #result-banner[data-weather="heat"] img { filter: saturate(1.2) sepia(.15); }
-  #result-banner[data-weather="rain"] img { filter: saturate(.75) brightness(.92); }
-  @media (prefers-reduced-motion: reduce) { #result-banner::before { animation: none; } }
+  @media (max-height: 520px) {
+    #result[data-event="true"] { max-height: calc(100dvh - 24px); overflow: auto; }
+  }
   #result-description { padding: 11px 17px 13px; margin: 0; font-size: .95rem; line-height: 1.4; }
   #result[data-event="true"] #result-value {
     width: fit-content; max-width: calc(100% - 2rem); box-sizing: border-box;
@@ -392,6 +383,13 @@
   .menu-grid button { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 8px 6px 10px; font-size: 1.05rem;
     color: #fff; background: linear-gradient(180deg, #5a49b8, #3d3184); text-shadow: 0 2px 0 var(--ink-line); }
   .menu-grid button[data-menu="start"] { background: linear-gradient(180deg, #ffe56e, var(--candy-yellow) 45%, var(--candy-orange)); color: var(--ink-line); text-shadow: none; }
+  #confirm, #start, #game-menu menu button:not(.secondary), #credits form button,
+  #tile-guide form button, .menu-grid button[data-menu="start"] {
+    color: #fff; -webkit-text-stroke: 4px #111; paint-order: stroke fill;
+  }
+  .player-options label:has(:checked) {
+    color: #fff; -webkit-text-stroke: 2px #111; paint-order: stroke fill;
+  }
   .menu-grid img { width: clamp(56px, 12vw, 92px); height: clamp(56px, 12vw, 92px); object-fit: contain; pointer-events: none; }
   .menu-grid button:hover { filter: brightness(1.1); }
   .menu-grid button:focus-visible, .player-options input:focus-visible {

@@ -1333,11 +1333,30 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   }
   mergeInstancedByColor(scene, standBatches);
 
-  const outfits = ['#a64b41', '#314f81', '#ba8c48', '#65826b', '#b06c88', '#dbd0b8', '#596274', '#397d83'];
+  const outfits = ['#ff4865', '#4599ff', '#9564fc', '#26ce94', '#f461bd', '#eef6ff', '#ff8549', '#22cddd'];
   const skinTones = ['#dca786', '#997050', '#ad775b', '#efbea2'];
   const crowdMaterial = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  const torsos = new THREE.InstancedMesh(standBoxGeometry, crowdMaterial, spectators.length);
-  const heads = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), crowdMaterial, spectators.length);
+  crowdMaterial.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 0.80, 0.42);\n#include <opaque_fragment>');
+  };
+  const headMaterial = crowdMaterial.clone();
+  headMaterial.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 crowdHead;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n crowdHead = position;');
+    shader.fragmentShader = 'varying vec3 crowdHead;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      float hairline = 0.38 + 0.21 * crowdHead.z + 0.11 * crowdHead.x;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.066, 0.031, 0.025),
+        smoothstep(hairline - 0.035, hairline + 0.035, crowdHead.y));
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 0.80, 0.42);\n#include <opaque_fragment>');
+  };
+  const torsos = new THREE.InstancedMesh(new THREE.CylinderGeometry(.38, .5, 1, 6, 1, true), crowdMaterial, spectators.length);
+  const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 3), headMaterial, spectators.length);
   torsos.name = 'Spectator outfits';
   heads.name = 'Spectator heads';
   const spectatorTransform = new THREE.Object3D();
@@ -1352,7 +1371,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     torsos.setMatrixAt(index, spectatorTransform.matrix);
     torsos.setColorAt(index, spectatorColor.set(outfits[(index * 13 + Math.floor(index / 7)) % outfits.length]));
     spectatorTransform.position.y += .055 * size;
-    spectatorTransform.scale.set(.033 * size, .034 * size, .030 * size);
+    spectatorTransform.scale.set(.035 * size, .037 * size, .034 * size);
     spectatorTransform.updateMatrix();
     heads.setMatrixAt(index, spectatorTransform.matrix);
     heads.setColorAt(index, spectatorColor.set(skinTones[(index + Math.floor(index / 5)) % skinTones.length]));
@@ -1716,6 +1735,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   const rubber = carbon;
   const rim = new THREE.MeshStandardMaterial({ color: '#303743', metalness: .45, roughness: .46 });
   const driverHelmetPaint = new THREE.MeshStandardMaterial({ color: '#ddd8ca', roughness: .36 });
+  const raceHelmetGeometry = new THREE.SphereGeometry(.049, 10, 6);
   const frontTyreGeometry = new THREE.CylinderGeometry(.050, .050, .032, 14);
   const frontRimGeometry = new THREE.CylinderGeometry(.024, .024, .036, 10);
   const rearTyreGeometry = new THREE.CylinderGeometry(.068, .068, .048, 14);
@@ -1825,14 +1845,18 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   const bikes = paintColors.map((color, index) => {
     const bike = new THREE.Group();
     bike.name = 'Race Bike ' + (index + 1);
-    bike.scale.set(carScale, carScale * 1.1, carScale * .86);
+    bike.scale.set(carScale * 1.7, carScale * 1.52, carScale * 1.28);
     const paint = new THREE.MeshStandardMaterial({ color, metalness: .30, roughness: .27 });
     // Painted fairing, tank and tail fairing, lofted from the nose to the tail.
     shell(bike, [
-      [.225, .028, .046, .086], [.165, .042, .044, .100],
-      [.095, .052, .048, .116], [.015, .056, .056, .126],
-      [-.065, .050, .062, .120], [-.135, .042, .066, .110],
+      [.225, .031, .092, .124], [.170, .076, .065, .151],
+      [.091, .072, .022, .148], [.015, .064, .026, .142],
+      [-.064, .049, .059, .122], [-.135, .036, .086, .119],
+      [-.210, .027, .102, .137],
     ], paint);
+    // Tinted racing screen and dark intake keep the nose readable from above.
+    shell(bike, [[.174, .046, .135, .152], [.128, .052, .141, .178],
+      [.079, .033, .147, .181]], rim);
     // Carbon frame rails under the tank.
     shell(bike, [
       [.085, .026, .042, .056], [.005, .030, .040, .054], [-.085, .028, .042, .056],
@@ -1840,14 +1864,16 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     box(bike, .058, .020, .090, '#20252e', 0, .122, -.128);
     box(bike, .046, .030, .046, '#20252e', 0, .112, -.198);
     // Rider: torso tucked over the tank, arms reaching the bars, legs folded back.
-    const torso = box(bike, .048, .044, .090, '#20252e', 0, .150, -.040);
-    torso.rotation.x = -.44;
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(.030, 12, 8), driverHelmetPaint);
-    helmet.position.set(0, .178, .018);
-    helmet.scale.set(.85, 1, 1.15);
+    const torso = box(bike, .063, .052, .096, color, 0, .168, -.036);
+    torso.rotation.x = -.56;
+    const helmet = new THREE.Mesh(raceHelmetGeometry, driverHelmetPaint);
+    helmet.position.set(0, .211, .019);
+    helmet.scale.set(.94, .96, 1.03);
     bike.add(helmet);
+    shell(bike, [[.070, .017, .198, .222], [.058, .037, .192, .227],
+      [.038, .044, .197, .230]], carbon);
     for (const side of [-1, 1]) {
-      const arm = box(bike, .013, .013, .105, '#20252e', side * .030, .152, .058);
+      const arm = box(bike, .017, .017, .104, '#20252e', side * .040, .160, .058);
       arm.rotation.x = -.20;
       const leg = box(bike, .016, .044, .090, '#20252e', side * .028, .096, -.072);
       leg.rotation.x = .18;
@@ -1857,7 +1883,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       const fork = box(bike, .011, .13, .016, '#20252e', side * .034, .098, .128);
       fork.rotation.x = .26;
     }
-    box(bike, .125, .012, .016, '#20252e', 0, .142, .138);
+    box(bike, .166, .012, .016, '#20252e', 0, .151, .118);
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.017, .021, .19, 8), carbon);
     pipe.rotation.x = Math.PI / 2;
     pipe.position.set(.042, .078, -.055);
@@ -2053,7 +2079,8 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       if (!bike.visible) continue;
       rearHalo.visible = tailGlow.opacity > .015;
       const { pose, drive } = racer;
-      bike.position.set(pose.x, pose.y, pose.z);
+      const tyreContactLift = .018 * Math.abs(Math.sin(pose.lean));
+      bike.position.set(pose.x, pose.y + tyreContactLift, pose.z);
       bike.rotation.set(pose.pitch, pose.yaw, pose.lean, 'YXZ');
       const drift = Math.abs(drive.slip);
       const braking = effect.previousVelocity - drive.velocity > Math.max(.022, dt * 2.1);

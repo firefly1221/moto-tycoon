@@ -32,6 +32,7 @@ const route = mapPoints.map(([x, z, height]) => {
 export const roadHalfWidth = .225;
 export const shoulderWidth = .0205;
 export const carScale = .45;
+const raceBikeHalfWidth = .065;
 export const maxTrackGrade = .18;
 
 export const venueZones = [
@@ -241,7 +242,7 @@ export function driveCar(circuit, drive, dt, multiplier = 1, lane = 0, speedLimi
   const before = circuit.sample(drive.distance);
   const nextCurve = circuit.sample(drive.distance + .48).curvature;
   const corner = Math.max(Math.abs(before.curvature), Math.abs(nextCurve) * .83);
-  const targetSpeed = clamp(3.55 / (1 + corner * .9), 1.08, 3.55)
+  const targetSpeed = clamp(3.55 / (1 + corner * .62), 1.22, 3.55)
     * multiplier * (1 - before.grade * .16);
   const acceleration = targetSpeed > drive.velocity ? 3.6 : 5.8;
   drive.velocity += clamp(targetSpeed - drive.velocity, -acceleration * dt, acceleration * dt);
@@ -274,13 +275,16 @@ export function driveCar(circuit, drive, dt, multiplier = 1, lane = 0, speedLimi
   const pitchTarget = drive.airborne ? clamp(-drive.lift * .13, -.24, .24)
     : -Math.asin(clamp(road.grade, -.9, .9)) + drive.landing;
   drive.pitch = lerp(drive.pitch, pitchTarget, 1 - Math.exp(-dt * 12));
-  const room = Math.max(0, (roadHalfWidth + shoulderWidth * .76) * road.widthScale - .164 * carScale);
+  const room = Math.max(0, (roadHalfWidth + shoulderWidth * .76) * road.widthScale - raceBikeHalfWidth);
   const lateral = clamp((lane - drive.slip * .12) * road.widthScale, -room, room);
+  const leanProgress = clamp((Math.abs(drive.slip) - .025) / .22, 0, 1);
+  const lean = -Math.sign(drive.slip) * Math.PI / 3 * leanProgress * leanProgress * (3 - 2 * leanProgress);
   return {
     x: road.x + Math.cos(road.heading) * lateral,
     y: drive.height + .008,
     z: road.z - Math.sin(road.heading) * lateral,
-    yaw: road.heading + drive.slip, pitch: drive.pitch, lean: drive.slip * .27,
+    yaw: road.heading + drive.slip * .43, pitch: drive.pitch,
+    lean,
   };
 }
 
@@ -308,7 +312,7 @@ function passingWindow(circuit, distance) {
     return Math.abs(point.curvature) < .66 && point.widthScale > .89;
   });
 }
-const carHalfWidth = .160 * carScale;
+const carHalfWidth = raceBikeHalfWidth;
 const carHalfLength = .317 * carScale;
 const collisionDistance = 2 * Math.hypot(carHalfWidth, carHalfLength);
 
