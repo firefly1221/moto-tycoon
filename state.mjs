@@ -2,11 +2,14 @@ import {
   board, decks, garage, grandPrix, raceScore, tileAmounts, weatherAmount, weatherSteps, weatherTypes, wetTyreCost,
 } from './rules.mjs';
 
-export function createGameState(playerCount = 4) {
+export const sprintRounds = 2 * grandPrix.every;
+export function createGameState(playerCount = 4, mode = 'classic') {
+  if (!['classic', 'sprint'].includes(mode)) throw new RangeError('Unknown race mode');
   if (![2, 3, 4].includes(playerCount)) throw new RangeError('Expected 2, 3 or 4 players');
   return {
+    mode,
     players: ['red', 'blue', 'yellow', 'green'].slice(0, playerCount).map((color, index) => ({
-      id: index + 1, color, coins: 500, tileId: 0, eliminated: false, wets: false, upgrades: 0, form: 0,
+      id: index + 1, color, coins: 500, tileId: 0, eliminated: false, wets: false, upgrades: 0, form: 0, boost: mode === 'sprint',
     })),
     round: 1,
     // The opening forecast is fixed so every match meets its first rain shower early.
@@ -54,6 +57,7 @@ export function createGame({
 
   function finish(winner) {
     state.winnerId = winner?.id ?? null;
+    if (state.mode === 'sprint') state.round = Math.min(state.round, sprintRounds);
     state.phase = 'finished';
     state.steps = 0;
   }
@@ -62,7 +66,7 @@ export function createGame({
     target.coins = Math.max(0, target.coins + amount);
     target.eliminated = target.coins === 0;
     const remaining = state.players.filter(candidate => !candidate.eliminated);
-    if (target.coins >= 2000) finish(target);
+    if (state.mode === 'classic' && target.coins >= 2000) finish(target);
     else if (remaining.length <= 1) finish(remaining[0]);
     update('coins', { amount, tileId: target.tileId, playerId: target.id, reason });
   }
@@ -112,7 +116,19 @@ export function createGame({
       if (state.phase === 'finished') break;
       if (prize) changeCoins(prize, state.players[playerId - 1], 'grandPrix');
     }
-    for (const racer of state.players) racer.form = 0;
+    for (const racer of state.players) {
+      racer.form = 0;
+      racer.boost = state.mode === 'sprint';
+    }
+    // Everyone gets their final payout before comparing balances. Results already
+    // have GP order, so a tied balance favours the higher finisher.
+    if (state.mode === 'sprint' && state.round > sprintRounds && state.phase !== 'finished') {
+      state.round = sprintRounds;
+      const finalists = results.map(row => state.players[row.playerId - 1]).filter(p => !p.eliminated);
+      finish(finalists.toSorted((a, b) => b.coins - a.coins)[0]);
+      update('finish');
+      return;
+    }
     if (state.phase === 'finished') return;
     if (player().eliminated) {
       do {
@@ -169,8 +185,24 @@ export function createGame({
       update('roll');
       return true;
     },
+    offerBoost() {
+      if (state.phase !== 'rolling' || !player().boost) return false;
+      state.phase = 'awaitingBoost';
+      update('boostChoice');
+      return true;
+    },
+    chooseLine(boost) {
+      if (state.phase !== 'awaitingBoost' || typeof boost !== 'boolean') return false;
+      if (boost) {
+        player().boost = false;
+        state.steps++;
+      }
+      state.phase = 'moving';
+      update('line');
+      return true;
+    },
     step() {
-      if (state.phase !== 'rolling' && state.phase !== 'moving') return false;
+      if (state.phase !== 'moving' && (state.phase !== 'rolling' || player().boost)) return false;
       state.phase = 'moving';
       player().tileId = (player().tileId + 1) % board.length;
       state.steps--;
@@ -225,8 +257,8 @@ export function createGame({
       endTurn();
       return true;
     },
-    reset(playerCount = state.players.length) {
-      Object.assign(state, createGameState(playerCount));
+    reset(playerCount = state.players.length, mode = state.mode) {
+      Object.assign(state, createGameState(playerCount, mode));
       update('reset');
     },
   };

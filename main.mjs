@@ -1,5 +1,6 @@
 import { board, garage, grandPrix, tileAmounts, tileInfo, rankPlayers, weatherAmount, weatherTypes } from './rules.mjs';
-import { createGame, gameState } from './state.mjs';
+import { createShowroom } from './superbike.mjs';
+import { createGame, gameState, sprintRounds } from './state.mjs';
 import { createAudio, loadAudioSettings } from './audio.mjs';
 
 const elements = Object.fromEntries(
@@ -132,7 +133,6 @@ function renderBanner(event) {
   else entry.ready.then(showDecodedBanner);
 }
 
-for (const title of Object.keys(eventDescriptions)) preloadBanner(title);
 const signed = amount => amount > 0 ? '+' + amount : String(amount);
 const game = createGame({ state: gameState, onUpdate: handleUpdate });
 
@@ -197,16 +197,25 @@ function resumeTurn() {
 function render() {
   const { phase, currentPlayerIndex, pendingEvent, winnerId, lastRoll } = gameState;
   const active = gameState.players[currentPlayerIndex];
+  const sprint = gameState.mode === 'sprint';
+  document.getElementById('race-mode').textContent = !started ? '' : sprint
+    ? 'Sprint Cup · ' + Math.min(sprintRounds, gameState.pendingGrandPrix?.round ?? gameState.round) + '/' + sprintRounds
+    : 'Classic · 2,000 coins';
+  elements['result-bike'].hidden = true;
+  document.getElementById('rematch').hidden = phase !== 'finished';
   players.hidden = !started;
   elements['menu-button'].hidden = !started;
   elements['guide-button'].disabled = !started;
   const indicator = elements['current-player'];
   indicator.hidden = !started || phase === 'finished';
   indicator.style.setProperty('--player', colors[active.id - 1]);
-  indicator.textContent = 'Player ' + active.id + '’s Turn';
+  indicator.textContent = 'Player ' + active.id + '’s Turn' + (sprint && active.boost ? ' · ⚡' : '');
   const standings = rankPlayers(gameState.players);
+  if (winnerId) standings.sort((a,b) => Number(b.id === winnerId) - Number(a.id === winnerId));
+  const goal = sprint ? Math.max(1,standings[0].coins) : 2000;
   players.replaceChildren(...standings.map((player, rank) => {
     const item = document.createElement('li');
+    item.style.setProperty('--balance', Math.min(100, player.coins / goal * 100) + '%');
     item.className = player.eliminated ? 'player eliminated' : 'player';
     item.style.setProperty('--player', colors[player.id - 1]);
     item.setAttribute('aria-current', String(player.id === active.id && phase !== 'finished'));
@@ -242,18 +251,22 @@ function render() {
   elements.weather.style.setProperty('--weather', weatherColors[gameState.weather]);
   elements['weather-icon'].style.backgroundImage = 'url("./art/weather-' + gameState.weather + '.png")';
   elements['weather-icon'].setAttribute('aria-label', weather.name);
-  elements['weather-name'].textContent = 'Round ' + gameState.round + ' · ' + weather.name;
-  const untilRace = grandPrix.every - (gameState.round - 1) % grandPrix.every;
+  const round = gameState.pendingGrandPrix?.round ?? gameState.round;
+  elements['weather-name'].textContent = 'Round ' + round + ' · ' + weather.name;
+  const untilRace = grandPrix.every - (round - 1) % grandPrix.every;
   elements['weather-next'].textContent = 'Next ' + weatherTypes[gameState.forecast].icon + ' ' +
     weatherTypes[gameState.forecast].name + ' · ' + (untilRace === 1 ? 'Grand Prix this round' : 'Grand Prix in ' + untilRace);
+  if (sprint && round >= sprintRounds) elements['weather-next'].textContent = 'Final Grand Prix';
   elements.weather.title = weather.summary;
   elements.wets.hidden = !started || !game.canFitWets();
   elements.wets.disabled = roll.disabled;
   overview.disabled = !started;
+  ride.hidden = !started;
+  ride.disabled = roll.disabled;
   turn.textContent = !started ? 'Choose players to start' : phase === 'finished' ? 'Race complete' :
     'Player ' + active.id + (phase === 'awaitingRoll' ? ' to roll' : ' · ' + ({
       rolling: 'rolling', moving: 'moving', landing: 'landing', teleporting: 'warping', awaitingEvent: 'event', resolving: 'settling',
-      awaitingGarage: 'garage', awaitingGrandPrix: 'Grand Prix',
+      awaitingBoost: 'choose a line', awaitingGarage: 'garage', awaitingGrandPrix: 'Grand Prix',
     })[phase]);
   if (phase !== 'rolling' || !started) dice.textContent = 'Dice ' + (started ? lastRoll ?? '—' : '—');
   const list = elements['result-list'];
@@ -318,6 +331,23 @@ function render() {
     elements['result-value'].className = pendingEvent ? (pendingEvent.amount > 0 ? 'gain' : 'loss') : '';
     const isEvent = Boolean(pendingEvent);
     confirm.hidden = isEvent;
+    if (!isEvent) {
+      confirm.textContent = 'Main Menu';
+      list.hidden = false;
+      list.replaceChildren(...standings.map((rider,i) => {
+        const row = document.createElement('li');
+        row.style.setProperty('--player',colors[rider.id - 1]);
+        const rank = document.createElement('b');
+        rank.textContent = rider.eliminated ? '—' : ordinal(i+1);
+        const name = document.createElement('span');
+        name.textContent = 'Player ' + rider.id + ' · LV' + rider.upgrades;
+        const total = document.createElement('span');
+        total.textContent = rider.eliminated ? 'OUT' : rider.coins + ' coins';
+        row.append(rank,name,total);
+        return row;
+      }));
+      elements['result-value'].textContent = (sprint ? 'Sprint Cup' : 'Classic Tycoon') + ' · ' + (winner?.coins ?? 0) + ' coins';
+    }
     description.hidden = !isEvent;
     description.textContent = isEvent ? eventDescriptions[pendingEvent.title] : '';
     renderBanner(pendingEvent);
@@ -348,7 +378,9 @@ function showWeather(id, heading) {
 }
 
 function handleUpdate(event) {
+  if (event.type === 'roll' || event.type === 'reset') setRide(false);
   const duration = scene.update(event);
+  if (event.type === 'boostChoice') showLineChoice();
   playEventSound(event);
   trackProgress(event);
   if (event.type === 'weather' && event.weather !== event.previous) showWeather(event.weather, 'Weather change · ');
@@ -378,6 +410,29 @@ function handleUpdate(event) {
   render();
 }
 
+const lineChoice = document.getElementById('line-choice');
+function showLineChoice() {
+  const rider = gameState.players[gameState.currentPlayerIndex];
+  document.getElementById('line-title').textContent = 'P' + rider.id + ' rolled ' + gameState.lastRoll + ' · Pick a line';
+  for (const [id, extra] of [['coast',0], ['boost',1]]) {
+    const steps = gameState.steps + extra;
+    const tile = board[(rider.tileId + steps) % board.length];
+    const name = tile.type === 'teleport' && gameState.weather === 'fog' ? 'Warp closed' : tileInfo[tile.type].name;
+    const label = document.createElement('strong');
+    label.textContent = name;
+    document.getElementById(id).replaceChildren((extra ? 'Boost +1' : 'Ride') + ' · ' + steps + ' ' + (steps === 1 ? 'tile' : 'tiles'), label);
+  }
+  lineChoice.showModal();
+}
+function chooseLine(boost) {
+  if (!game.chooseLine(boost)) return;
+  lineChoice.close();
+  scheduleTurn(advance, 80);
+}
+lineChoice.addEventListener('cancel', e => { e.preventDefault(); chooseLine(false); });
+document.getElementById('coast').onclick = () => chooseLine(false);
+document.getElementById('boost').onclick = () => chooseLine(true);
+
 function advance() {
   if (!game.step()) return;
   if (gameState.phase === 'moving') scheduleTurn(advance, 300);
@@ -398,14 +453,22 @@ roll.addEventListener('click', () => {
     audio.play('diceSettle');
     dice.textContent = 'Dice ' + gameState.lastRoll;
     setRollInputLocked(false);
-    scheduleTurn(advance, 200);
+    if (!game.offerBoost()) scheduleTurn(advance, 200);
     if (menu.open || guide.open) pauseTurn();
   });
 });
 elements.wets.addEventListener('click', () => {
   if (game.fitWets()) roll.focus();
 });
+const ride = document.getElementById('ride');
+function setRide(enabled) {
+  ride.setAttribute('aria-pressed', String(enabled));
+  ride.textContent = enabled ? 'Exit Cam' : 'Bike Cam';
+  scene.setRideAlong(enabled);
+}
+ride.addEventListener('click', () => setRide(ride.getAttribute('aria-pressed') !== 'true'));
 overview.addEventListener('click', () => {
+  setRide(false);
   const enabled = overview.getAttribute('aria-pressed') !== 'true';
   overview.setAttribute('aria-pressed', String(enabled));
   scene.setOverview(enabled);
@@ -439,7 +502,11 @@ function resetRace(backToSetup) {
   syncMusic();
   audio.setWeather('sunny');
   if (backToSetup) mainMenu.showModal();
-  else roll.focus();
+  else {
+    applyOpeningWeather();
+    audio.setWeather(gameState.weather);
+    roll.focus();
+  }
 }
 
 confirm.addEventListener('click', event => {
@@ -447,6 +514,7 @@ confirm.addEventListener('click', event => {
   if (gameState.phase === 'finished') resetRace(true);
   else game.confirm();
 });
+document.getElementById('rematch').onclick = () => resetRace(false);
 elements.upgrade.addEventListener('click', event => {
   event.stopPropagation();
   game.chooseGarage('upgrade');
@@ -549,7 +617,7 @@ mainMenu.addEventListener('keydown', event => {
 const storeKey = 'f1-racing-monopoly-progress';
 const blankProgress = () => ({
   matches: 0, wins: [0, 0, 0, 0], grandPrix: 0, wets: 0, maxLevel: 0, warps: 0, rainyGrandPrix: 0, best: [],
-  openingWeather: 'forecast',
+  openingWeather: 'forecast', sprintWins: 0, bestSprint: 0,
 });
 let progress = blankProgress();
 try {
@@ -586,7 +654,10 @@ function trackProgress(event) {
     const winner = gameState.players.find(player => player.id === gameState.winnerId);
     if (winner) {
       progress.wins[winner.id - 1]++;
-      progress.best = [...progress.best, { coins: winner.coins, player: winner.id, rounds: gameState.round,
+      if (gameState.mode === 'sprint') {
+        progress.sprintWins++;
+        progress.bestSprint = Math.max(progress.bestSprint, winner.coins);
+      } else progress.best = [...progress.best, { coins: winner.coins, player: winner.id, rounds: gameState.round,
         players: gameState.players.length, date: new Date().toISOString().slice(0, 10) }]
         .toSorted((a, b) => b.coins - a.coins || a.rounds - b.rounds).slice(0, 5);
     }
@@ -595,18 +666,23 @@ function trackProgress(event) {
 }
 const tasks = () => [
   ['Finish your first race', progress.matches, 1],
+  ['Finish a Sprint Cup', progress.sprintWins, 1],
   ['Hold 3 Grand Prix', progress.grandPrix, 3],
-  ['Win a Grand Prix in the rain', progress.rainyGrandPrix, 1],
+  ['Race a Grand Prix in the rain', progress.rainyGrandPrix, 1],
   ['Fit wet tyres 3 times', progress.wets, 3],
   ['Upgrade a bike to level 3', progress.maxLevel, 3],
   ['Take 5 warp shortcuts', progress.warps, 5],
 ];
 const escape = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const panels = {
-  garage: () => ['Garage', `<p>Six Garage tiles sit around the board. Land on one and choose:</p>
-    <table><tr><th>Take the payout</th><td>+${tileAmounts.income} coins (+150 in a Heatwave)</td></tr>
-    <tr><th>Upgrade your bike</th><td>−${garage.cost} coins, bike level +1 (max ${garage.maxLevel})</td></tr></table>
-    <p>Each bike level adds 2 points in every Grand Prix and makes your bike visibly faster on the circuit.</p>`],
+  garage: () => ['3D Garage', `<div id="bike-slot"></div>
+    <p>Drag or use ← → to rotate · Preview any level</p>
+    <div class="specs">${['Stock','Sport','Pro','Works'].map((spec,i) =>
+      '<button data-level="'+i+'">'+spec+'</button>').join('')}</div>
+    <p id="bike-stats"></p>
+    <div class="specs">${colors.map((color,i) =>
+      '<button style="border-color:'+color+'" data-team="'+i+'">P'+(i+1)+'</button>').join('')}</div>
+    <p>Land on a Garage tile to take 100 coins (150 in heat) or spend 150 to level up.</p>`],
   upgrade: () => ['Upgrades &amp; Grand Prix', `<p>Every ${grandPrix.every} rounds the riders race a Grand Prix.</p>
     <table><tr><th>Score</th><td>bike level × 2 + race form</td></tr>
     <tr><th>Race form</th><td>Chance +1, Fate −1, Fine −1 (−3 to +3, resets after each Grand Prix)</td></tr>
@@ -615,16 +691,16 @@ const panels = {
     <p>Ties go to the rider with fewer coins.</p>`],
   career: () => ['Career', `<table><tr><th>Races finished</th><td>${progress.matches}</td></tr>
     ${progress.wins.map((wins, i) => `<tr><th>Player ${i + 1} wins</th><td>${wins}</td></tr>`).join('')}
+    <tr><th>Sprint Cups finished</th><td>${progress.sprintWins}</td></tr>
+    <tr><th>Best Sprint Cup balance</th><td>${progress.bestSprint || '—'}</td></tr>
     <tr><th>Grand Prix held</th><td>${progress.grandPrix}</td></tr>
     <tr><th>Highest bike level</th><td>${progress.maxLevel}</td></tr></table><p>Saved in this browser.</p>`],
-  ranked: () => ['Ranked', progress.best.length ? `<p>Top winning balances on this device.</p><table>
+  ranked: () => ['Ranked', progress.best.length ? `<p>Classic Tycoon · Top winning balances on this device.</p><table>
     <tr><th>#</th><th>Winner</th><th>Coins</th><th>Rounds</th><th>Date</th></tr>
     ${progress.best.map((run, i) => `<tr><td>${i + 1}</td><td>P${run.player} of ${run.players}</td><td>${run.coins}</td><td>${run.rounds}</td><td>${escape(run.date)}</td></tr>`).join('')}
-    </table>` : '<p>No races finished yet. Win a race to set the first record.</p>'],
+    </table>` : '<p>Complete a Classic Tycoon race to set the first record.</p>'],
   tasks: () => ['Tasks', `<table>${tasks().map(([name, value, goal]) =>
     `<tr><td class="${value >= goal ? 'done' : ''}">${value >= goal ? '✔' : '○'} ${name}</td><td>${Math.min(value, goal)} / ${goal}</td></tr>`).join('')}</table>`],
-  shop: () => ['Shop', `<p>Coming soon: helmet liveries, custom paint jobs and victory podium effects.</p>
-    <p>Everything in this game is free to play. The shop will never use real money.</p>`],
   settings: () => ['Settings', `<label>Opening weather
     <select id="opening-weather">${['forecast', ...Object.keys(weatherTypes)].map(id =>
       `<option value="${id}"${progress.openingWeather === id ? ' selected' : ''}>${id === 'forecast' ? 'Sunny, rain forecast (default)' : weatherTypes[id].name}</option>`).join('')}
@@ -632,7 +708,42 @@ const panels = {
     <label>Sound volume <input id="sound-volume" type="range" min="0" max="100" value="${Math.round(audio.settings.volume * 100)}"></label>
     <label>Music volume <input id="music-volume" type="range" min="0" max="100" value="${Math.round(audio.settings.music * 100)}"></label>`],
 };
+const showroom = document.createElement('canvas');
+showroom.id = 'showroom';
+showroom.tabIndex = 0;
+showroom.setAttribute('aria-label', '3D motorcycle. Drag or use arrow keys to rotate.');
+let showBike, team = 0, level = 3;
+function openGarage() {
+  const slot = document.getElementById('bike-slot');
+  slot.append(showroom);
+  const stats = document.getElementById('bike-stats');
+  function preview() {
+    for (const button of panel.querySelectorAll('[data-team],[data-level]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.team !== undefined
+        ? Number(button.dataset.team) === team : Number(button.dataset.level) === level));
+    }
+    stats.textContent = 'Player ' + (team + 1) + ' · LV' + level + ' · +' + level * 2 + ' Grand Prix points';
+    try {
+      showBike ??= createShowroom(showroom,colors);
+      showBike(team,level);
+    } catch (error) {
+      console.error(error);
+      const fallback = new Image();
+      fallback.alt = 'Bike preview';
+      fallback.style.width = '80%';
+      fallback.src = './art/bikes/bike-level-' + Math.max(1,level) + '.png';
+      slot.replaceChildren(fallback);
+    }
+  }
+  for (const button of panel.querySelectorAll('[data-team],[data-level]')) button.onclick = () => {
+    if (button.dataset.team !== undefined) team = Number(button.dataset.team);
+    else level = Number(button.dataset.level);
+    preview();
+  };
+  preview();
+}
 function openPanel(kind) {
+  panel.dataset.kind = kind;
   const [title, body] = panels[kind]();
   document.getElementById('menu-panel-icon').src = './art/menu-' + kind + '.png';
   document.getElementById('menu-panel-title').innerHTML = title;
@@ -641,6 +752,7 @@ function openPanel(kind) {
   panelAction.textContent = 'Play Now';
   mainMenu.close();
   panel.showModal();
+  if (kind === 'garage') openGarage();
   document.getElementById('opening-weather')?.addEventListener('change', event => {
     progress.openingWeather = event.target.value;
     saveProgress();
@@ -651,21 +763,27 @@ function openPanel(kind) {
 panel.addEventListener('close', () => {
   if (!started && !setup.open) mainMenu.showModal();
 });
-panelAction.addEventListener('click', () => {
-  panel.close();
+let selectedMode = 'classic';
+function openSetup(mode) {
+  selectedMode = mode;
+  const sprint = mode === 'sprint';
+  document.getElementById('setup-title').textContent = sprint ? 'Sprint Cup' : 'Classic Tycoon';
+  setup.querySelector('img').src = sprint ? './art/sprint-night.jpg' : './art/key-art.jpg';
+  document.getElementById('mode-info').textContent = sprint
+    ? 'Most coins after 6 rounds wins. Ties go to the better final Grand Prix finish. Boost one extra tile after rolling, once per rider in rounds 1–3 and again in rounds 4–6.'
+    : 'Reach 2,000 coins or be the last rider standing. Upgrade your bike at the Garage for a Grand Prix every three rounds.';
   mainMenu.close();
   setup.showModal();
+}
+panelAction.addEventListener('click', () => {
+  panel.close();
+  openSetup('classic');
 });
 mainMenu.addEventListener('click', event => {
   const kind = event.target.closest('button')?.dataset.menu;
   if (!kind) return;
-  if (kind === 'start' || kind === 'pvp') {
-    document.getElementById('setup-title').textContent = kind === 'start' ? 'Classic Tycoon' : 'PvP';
-    mainMenu.close();
-    setup.showModal();
-  } else {
-    openPanel(kind);
-  }
+  if (kind === 'start' || kind === 'sprint') openSetup(kind === 'start' ? 'classic' : kind);
+  else openPanel(kind);
 });
 
 function startMatch(count) {
@@ -675,16 +793,18 @@ function startMatch(count) {
   scene.setOverview(false);
   scene.setBoardVisible(true);
   if (setup.open) setup.close();
-  game.reset(count);
-  // ?weather=rain|heat|fog (or the Settings panel) starts the match in that weather.
-  const opening = new URLSearchParams(location.search).get('weather') ?? progress.openingWeather;
-  if (opening in weatherTypes) {
-    gameState.weather = opening;
-    render();
-  }
+  game.reset(count, selectedMode);
+  applyOpeningWeather();
   syncMusic();
   audio.setWeather(gameState.weather);
   roll.focus();
+}
+function applyOpeningWeather() {
+  const opening = new URLSearchParams(location.search).get('weather') ?? progress.openingWeather;
+  if (Object.hasOwn(weatherTypes, opening)) {
+    gameState.weather = opening;
+    render();
+  }
 }
 
 let colors;

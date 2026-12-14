@@ -5,6 +5,7 @@
 <link rel="icon" href="./art/title-emblem.png" type="image/png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Moto Tycoon</title>
+<link rel="preload" as="image" href="./art/sprint-night.jpg">
 <style>
   @font-face { font-family: "Lilita One"; src: url("./art/lilita-one.woff2") format("woff2"); font-weight: 400; font-display: swap; }
   @font-face { font-family: Oswald; src: url("./art/oswald.ttf") format("truetype"); font-weight: 200 700; font-display: swap; }
@@ -365,37 +366,8 @@
   #wets[hidden], #upgrade[hidden] { display: none; }
   #result[data-kind="awaitingGrandPrix"] h2::before { content: ""; display: block; width: 132px; height: 132px; margin: -10px auto 2px;
     background: url("./art/grand-prix-trophy.png") center / contain no-repeat; }
-  #setup h2 { width: min(420px, 100%); aspect-ratio: 2 / 1; margin: -14px auto 10px; padding-top: 27.5%;
-    background: url("./art/title-emblem.png") center / contain no-repeat; font-size: clamp(16px, 3.4vw, 24px);
-    line-height: 1.1; box-sizing: border-box; }
-  /* Main menu: the key art beside nine sticker buttons. The art carries the title, so the
-     heading stays in the accessibility tree only. */
-  #main-menu { width: min(1080px, 94vw); padding: 18px 22px 24px; background: linear-gradient(180deg, #3d3184, #2a2160); color: #fff; }
-  /* Only the open dialog becomes a grid: a closed <dialog> must keep the user-agent display: none. */
-  #main-menu[open] { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: center; }
-  #main-menu h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #main-menu .menu-art { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover;
-    border: 4px solid var(--ink-line); border-radius: 14px; box-shadow: 0 5px 0 var(--ink-line); }
-  @media (max-width: 760px) {
-    #main-menu[open] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  }
-  .menu-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .menu-grid button { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 8px 6px 10px; font-size: 1.05rem;
-    color: #fff; background: linear-gradient(180deg, #5a49b8, #3d3184); text-shadow: 0 2px 0 var(--ink-line); }
-  .menu-grid button[data-menu="start"] { background: linear-gradient(180deg, #ffe56e, var(--candy-yellow) 45%, var(--candy-orange)); color: var(--ink-line); text-shadow: none; }
-  #confirm, #start, #game-menu menu button:not(.secondary), #credits form button,
-  #tile-guide form button, .menu-grid button[data-menu="start"] {
-    color: #fff; -webkit-text-stroke: 4px #111; paint-order: stroke fill;
-  }
-  .player-options label:has(:checked) {
-    color: #fff; -webkit-text-stroke: 2px #111; paint-order: stroke fill;
-  }
-  .menu-grid img { width: clamp(56px, 12vw, 92px); height: clamp(56px, 12vw, 92px); object-fit: contain; pointer-events: none; }
-  .menu-grid button:hover { filter: brightness(1.1); }
-  .menu-grid button:focus-visible, .player-options input:focus-visible {
-    outline: 2px solid #fff5dc;
-    outline-offset: -5px;
-  }
+  #confirm, #start, #game-menu menu button:not(.secondary), #credits form button, #tile-guide form button,
+  .player-options label:has(:checked) { color: #fff; -webkit-text-stroke: 3px #111; paint-order: stroke fill; }
   #menu-panel { width: min(460px, 92vw); background: linear-gradient(180deg, #3d3184, #2a2160); color: #fff; text-align: left; }
   #menu-panel h2 { text-align: center; color: #fff; margin: 0 0 10px; }
   #menu-panel-icon { display: block; width: 96px; height: 96px; margin: -6px auto 0; object-fit: contain; }
@@ -418,11 +390,157 @@
   #file-notice strong { font-family: "Lilita One", Oswald, sans-serif; font-size: 1.4rem; letter-spacing: .03em; }
   #file-notice code { padding: 2px 7px; border-radius: 6px; background: #1b1530; color: var(--candy-yellow); }
   #tile-tip span { color: #ddd8ff; }
+  /* Night race title screen. Keep the rider clear of the controls. */
+  #main-menu {
+    width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: none;
+    background: linear-gradient(90deg,transparent 43%,#160d381a 60%,#140b32a8),
+      url("./art/sprint-night.jpg") 32% 50% / cover no-repeat #190e36;
+    color: white; padding: 0; box-shadow: none; border-radius: 0;
+  }
+  #main-menu[open] { display: grid; grid-template-rows: 1fr auto; }
+  #main-menu::backdrop,body:has(#main-menu[open]) { background: #190e36; }
+  #main-menu button { touch-action: manipulation; }
+  .launch { width: min(37vw,510px); justify-self: end; margin: auto 6vw auto 0; padding: 20px 0; }
+  #main-menu h2 {
+    font: 400 min(8.9vw,14.5dvh,128px)/.79 "Lilita One",sans-serif; color: #ffcd38;
+    letter-spacing: -.035em; transform: skew(-11deg) rotate(-4deg); margin: 0 0 min(6dvh,56px);
+    -webkit-text-stroke: .105em #150d2f; paint-order: stroke fill;
+    text-shadow: 0 .047em #ee7121, 0 .093em #1a0c30, .044em .11em #1a0c30;
+    filter: drop-shadow(0 5px 0 #150924) drop-shadow(0 7px 15px #15072b66);
+  }
+  #main-menu h2 span { display: block; color: white; font-size: .92em; text-shadow: 0 .052em #93cdff, 0 .10em #150d2f; }
+  .modes { display: grid; gap: clamp(14px,2.6dvh,24px); }
+  .modes button {
+    position: relative; display: flex; align-items: center; text-align: left;
+    width: 100%; min-height: clamp(64px,10.5dvh,108px); padding: 6px 10% 6px 25%;
+    border-radius: 18px; border: 4px solid #170b2f; color: #221039;
+    background: linear-gradient(165deg,#fff498,#ffcd32 55%,#ff9e16);
+    box-shadow: inset 0 3px 0 #ffffffac,inset 0 -5px #ea711a,0 5px #170b2f,0 8px 22px #0f092477;
+    transform: skew(-7deg);
+  }
+  .modes button[data-menu="sprint"] {
+    color: white; background: linear-gradient(155deg,#6266fa,#4438cc 70%,#3426a5);
+    box-shadow: inset 0 3px 0 #a4c1ff,inset 0 -5px #2a1579,0 5px #170b2f,0 8px 22px #0f092477;
+  }
+  .modes button::after { content: ""; position: absolute; right: 7%; width: .75em; height: .75em;
+    border: solid currentColor; border-width: 5px 5px 0 0; transform: rotate(45deg); }
+  .modes img { position: absolute; width: 26%; height: 130%; object-fit: contain; left: -3%; transform: skew(7deg); filter: drop-shadow(1px 4px 2px #18053563); }
+  .modes b { font: 400 min(2.9vw,5.1dvh,42px)/1.05 "Lilita One",sans-serif; letter-spacing: 0; }
+  .modes small { display: block; font: 600 clamp(12px,1.12vw,17px)/1.3 system-ui,sans-serif; letter-spacing: 0; text-transform: none; }
+  .local { margin: 22px 0 0; color: #f5efff; font: 600 clamp(12px,1.1vw,17px) Oswald,sans-serif;
+    letter-spacing: .14em; text-transform: uppercase; text-shadow: 0 2px 3px #100926; }
+  .pit-nav { width: 100%; display: flex; align-items: end; justify-content: center;
+    background: linear-gradient(transparent,#0b0628de 65%,#0e0729); padding: 10px 0 max(15px,env(safe-area-inset-bottom)); }
+  .pit-nav button { width: min(15.4vw,158px); padding: 0; background: none; border: 0; box-shadow: none; display: grid; justify-items: center;
+    font-size: clamp(13px,1.25vw,20px); text-shadow: 0 2px 3px #0a0620; }
+  .pit-nav img { height: clamp(44px,9dvh,96px); width: 100%; object-fit: contain; filter: drop-shadow(0 4px 3px #0d072aed); }
+  #main-menu button:hover { filter: brightness(1.13); translate: 0 -3px; }
+  #main-menu button:active { translate: 0 3px; }
+  #main-menu button:focus-visible, .player-options input:focus-visible, #showroom:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+  #setup h2 { margin: 0; }
+  .setup-art { width: min(100%,46dvh); aspect-ratio:16/9; object-fit: contain; border-radius: 12px; margin-bottom: 10px; }
+  #mode-info, #line-choice p { font-size: .93rem; margin: 8px auto 18px; line-height: 1.4; color: #eceafb; }
+  #line-choice { color: white; width: min(450px,94vw); padding: 20px 16px 26px;
+    background: linear-gradient(165deg,#503bb0,#221953); margin: auto auto max(15px,6vh); }
+  #line-choice h2 { margin: 0; }
+  #line-choice > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #line-choice button { background: #286bd1; padding: 12px 4px; }
+  #line-choice #boost { background: linear-gradient(#ffed73,#ffa722); color: #221039; }
+  #line-choice strong { display: block; font-size: 1.45em; }
+  #line-choice::backdrop { background: #170b372f; }
+  #menu-panel[data-kind="garage"] { width: min(610px,94vw); text-align: center; }
+  #menu-panel[data-kind="garage"] #menu-panel-icon { display:none; }
+  #showroom { width:100%; height:auto; aspect-ratio:2; cursor:grab; touch-action:none; background:radial-gradient(ellipse at 50% 75%,#694eef,#17103c 78%); border-radius:14px; }
+  #showroom:active { cursor:grabbing; }
+  .specs { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+  .specs button { padding: 7px 12px; background: #342572; }
+  .specs [aria-pressed="true"] { color: #170c32; background: #ffce39; }
+  #menu-panel-action { color: #201443; background: #ffcc37; }
+  #result-bike:not([hidden]) { width: 100%; height: min(22vh,174px); object-fit: contain; }
+  #result[data-kind="finished"] h2::before { content:""; display:block; height:min(160px,24vh); background:url("./art/grand-prix-trophy.png") center/contain no-repeat; }
+  #result[data-kind="finished"] h2 { margin: 0; }
+  #result[data-kind="finished"] #result-value { font-size: 1.5rem; }
+  #result[data-kind="awaitingGarage"] h2,#result[data-kind="awaitingGrandPrix"] h2,#result[data-kind="finished"] h2 { color:#302054; text-shadow:none; -webkit-text-stroke:0; }
+  #players { width: clamp(190px,18vw,225px); gap:6px; }
+  .player { position:relative; padding-bottom:3px; overflow:hidden; }
+  .player::after { content:""; position:absolute; height:3px; bottom:0; left:0; width:var(--balance); background:var(--player); }
+  @media(max-width:950px) {
+    #players { font-size: .8rem; width: 163px; }
+    #turn { display:none; }
+    .footer-side { gap: 6px; }
+    #weather { top:auto; bottom:12px; font-size: .75rem; }
+    #wets { position:fixed; bottom:148px; left:50%; transform:translateX(-50%); white-space:nowrap; }
+  }
+  @media(max-width:600px) {
+    #current-player { top: 10px; font-size: .83rem; }
+    #players { left:6px; width:150px; font-size:.73rem; }
+    #weather > span { padding: 5px; }
+    #weather { font-size:clamp(10px,3vw,12px); }
+    #dice { font-size:.7rem; }
+    #setup { padding:16px; }
+    .footer-tool { font-size:.65rem; }
+  }
+  @media(max-aspect-ratio: 11/10) {
+    #main-menu { background:linear-gradient(transparent 25%,#150d36 57%),url("./art/sprint-night.jpg") 5% 0 / auto 58% no-repeat #150d36; }
+    .launch { width:min(82vw,460px); justify-self:center; margin:auto 0 0; padding: 28dvh 0 10px; }
+    #main-menu h2 { font-size: min(17vw,9dvh); margin:0 0 3.6dvh; }
+    .modes { gap:14px; }
+    .modes button { min-height:clamp(60px,8.8dvh,80px); }
+    .modes b { font-size:min(6vw,32px); }
+    .local { font-size:12px; margin-top:16px; }
+    .pit-nav { padding-top:0; }
+    .pit-nav button { width:16.4vw; font-size:clamp(10px,2.5vw,14px); }
+    .pit-nav img { height:min(13vw,7dvh); }
+  }
+  @media(max-height:540px) and (orientation:landscape) {
+    .launch { padding:10px 0; width:40vw; }
+    #main-menu h2 { font-size:12dvh; margin-bottom:6dvh; }
+    .modes button { min-height:50px; border-width:2px; }
+    .local { margin-top:10px; font-size:10px; }
+    .pit-nav { padding:0 0 6px; }
+    .pit-nav img { height:10dvh; }
+    .pit-nav button { font-size:12px; }
+    body { grid-template-rows:auto minmax(150px,1fr) auto; }
+    #viewport { min-height:150px; }
+    footer { min-height:54px; padding-block:4px; }
+    header { padding-block:3px; }
+    #roll { width:60px; }
+    #weather { top:5px; bottom:auto; }
+    #wets { position:static; transform:none; }
+    #weather-banner { bottom:12px; top:auto; }
+  }
+  #race-mode { margin-right:auto; font: 400 clamp(12px,1.5vw,18px) "Lilita One",sans-serif; color:#ffe081; text-transform:uppercase; }
+  #ride { padding:7px 12px; color:#fff; background:#5746ac; border-radius:12px; }
+  #ride[aria-pressed="true"] { color:#201244; background:#ffd248; }
+  #setup::backdrop,#menu-panel::backdrop { background:linear-gradient(#170d38bb,#0a0a2dec), url("./art/sprint-night.jpg") center/cover; }
+  #result[data-kind="finished"] #result-value { color:#45277c; text-shadow:none; }
+  @media(max-width:680px) {
+    header { display:flex; gap:6px; flex-wrap:wrap; }
+    h1 { font-size: clamp(15px,4vw,21px); }
+    #race-mode { max-width:86px; }
+    #ride { font-size:12px; padding:7px; }
+    #menu-button { width:36px; }
+    #roll { width:68px; }
+  }
+  #result[data-kind="finished"] { width:min(460px,94vw); }
+  #result[data-kind="finished"] #result-value { margin:12px auto; font-size:1.1rem; }
+  #result[data-kind="finished"] #result-list li:first-child { background:#ffdd68; }
+  #result[data-event="true"]::after { content:"Tap to continue"; display:block; color:#d0cee1; font:600 .75rem system-ui,sans-serif; padding:0 0 13px; }
+  @media(max-height:540px) {
+    .setup-art { display:none; }
+    #setup { padding:12px 18px; }
+    #setup h2 { font-size:22px; }
+    #mode-info { margin:4px 0; font-size:13px; }
+    #setup fieldset { margin-bottom:10px; }
+    .player-options label { padding:4px 0; }
+    #setup-back,#start { padding:5px; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>Moto Tycoon</h1>
+  <h1>Moto Tycoon</h1><span id="race-mode"></span>
+  <button id="ride" type="button" aria-pressed="false" hidden>Bike Cam</button>
   <button id="menu-button" type="button" aria-label="Game Menu" aria-haspopup="dialog" hidden>Game Menu</button>
 </header>
 <main id="viewport" aria-label="Racing board">
@@ -447,19 +565,33 @@
   </div>
 </footer>
 <dialog id="main-menu" aria-labelledby="main-menu-title" closedby="none">
-  <h2 id="main-menu-title">Moto Tycoon</h2>
-  <img class="menu-art" src="./art/key-art.jpg" alt="Moto Tycoon key art: a rider leans into a corner on a red racing bike while a mechanic tunes a bike in the garage">
-  <ul class="menu-grid">
-    <li><button type="button" data-menu="start"><img src="./art/menu-start.png" alt="">Classic Tycoon</button></li>
-    <li><button type="button" data-menu="garage"><img src="./art/menu-garage.png" alt="">Garage</button></li>
-    <li><button type="button" data-menu="career"><img src="./art/menu-career.png" alt="">Career</button></li>
-    <li><button type="button" data-menu="pvp"><img src="./art/menu-pvp.png" alt="">PvP</button></li>
-    <li><button type="button" data-menu="upgrade"><img src="./art/menu-upgrade.png" alt="">Upgrade</button></li>
-    <li><button type="button" data-menu="shop"><img src="./art/menu-shop.png" alt="">Shop</button></li>
-    <li><button type="button" data-menu="ranked"><img src="./art/menu-ranked.png" alt="">Ranked</button></li>
-    <li><button type="button" data-menu="tasks"><img src="./art/menu-tasks.png" alt="">Tasks</button></li>
-    <li><button type="button" data-menu="settings"><img src="./art/menu-settings.png" alt="">Settings</button></li>
-  </ul>
+  <div class="launch">
+    <h2 id="main-menu-title"><span>Moto</span> Tycoon</h2>
+    <div class="modes">
+      <button type="button" data-menu="start">
+        <img src="./art/menu-start.png" alt="">
+        <span><b>Classic Tycoon</b><small>Race to 2,000 coins</small></span>
+      </button>
+      <button type="button" data-menu="sprint">
+        <img src="./art/menu-pvp.png" alt="">
+        <span><b>Sprint Cup</b><small>6 rounds · Tactical boosts</small></span>
+      </button>
+    </div>
+    <p class="local">Local multiplayer &nbsp; / &nbsp; 2–4 players</p>
+  </div>
+  <nav class="pit-nav" aria-label="Paddock">
+    <button type="button" data-menu="garage"><img src="./art/menu-garage.png" alt="">Garage</button>
+    <button type="button" data-menu="upgrade"><img src="./art/menu-upgrade.png" alt="">Upgrades</button>
+    <button type="button" data-menu="career"><img src="./art/menu-career.png" alt="">Career</button>
+    <button type="button" data-menu="ranked"><img src="./art/menu-ranked.png" alt="">Ranked</button>
+    <button type="button" data-menu="tasks"><img src="./art/menu-tasks.png" alt="">Tasks</button>
+    <button type="button" data-menu="settings"><img src="./art/menu-settings.png" alt="">Settings</button>
+  </nav>
+</dialog>
+<dialog id="line-choice" aria-labelledby="line-title" closedby="none">
+  <h2 id="line-title"></h2>
+  <p>One boost per rider every three rounds.</p>
+  <div><button id="coast" type="button"></button><button id="boost" type="button"></button></div>
 </dialog>
 <dialog id="menu-panel" aria-labelledby="menu-panel-title">
   <img id="menu-panel-icon" alt="">
@@ -469,7 +601,9 @@
 </dialog>
 <dialog id="setup" aria-labelledby="setup-title">
   <form id="setup-form">
+    <img class="setup-art" alt="">
     <h2 id="setup-title">Moto Tycoon</h2>
+    <p id="mode-info"></p>
     <fieldset>
       <legend>Number of players</legend>
       <div class="player-options">
@@ -488,7 +622,7 @@
   <div id="result-banner" hidden></div>
   <p id="result-description" hidden></p>
   <p id="result-value"></p><ol id="result-list" hidden></ol>
-  <div id="result-actions"><button id="upgrade" type="button" hidden>Upgrade</button><button id="confirm">Play Again</button></div>
+  <div id="result-actions"><button id="upgrade" type="button" hidden>Upgrade</button><button id="rematch" class="secondary" type="button" hidden>Rematch</button><button id="confirm">Play Again</button></div>
 </dialog>
 <dialog id="game-menu" aria-labelledby="menu-title">
   <h2 id="menu-title">Game Menu</h2>
@@ -515,7 +649,7 @@
     <li><strong>Code</strong> written collaboratively with AI coding agents (MiniMax M4, Claude Code, Codex, Qwen), reviewed and play-tested by the author</li>
     <li><strong>Event card art, menu stickers, HUD and tile icons</strong> generated with Codex image generation (OpenAI), reviewed and exported by the author</li>
     <li><strong>Grass and asphalt textures</strong> generated with Codex image generation (OpenAI); <strong>title emblem</strong> generated with MiniMax image generation; selected and exported by the author</li>
-    <li><strong>Main-menu key art</strong> generated with ChatGPT image generation and supplied by the author</li>
+    <li><strong>Classic cover and night race key art</strong> created with OpenAI image generation</li>
     <li><strong>Engine</strong> Three.js 0.180.0 (MIT) · cannon-es 0.20.0 (MIT) dice physics</li>
     <li><strong>Board, bikes, venue, weather, icons</strong> procedural geometry and vector art made for this game</li>
     <li><strong>Sky lighting</strong> Poly Haven, CC0 — Greg Zaal</li>

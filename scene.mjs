@@ -1,3 +1,4 @@
+import { buildSuperbike, setBikeLevel } from './superbike.mjs';
 import * as THREE from './three/three.module.js';
 import { HDRLoader } from './three/HDRLoader.js';
 import { createPostEffects } from './post-effects.mjs';
@@ -606,6 +607,9 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   const offset = new THREE.Vector3(.34, .77, .64).normalize();
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let overview = false;
+  let rideAlong = false;
+  const chaseOffset = new THREE.Vector3();
+  const chaseTarget = new THREE.Vector3();
   let distance = 23;
   let distanceVelocity = 0;
   let requestedZoom = 1;
@@ -675,8 +679,8 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   const dayBounce = new THREE.Color('#a27952');
   const nightBounce = new THREE.Color('#4b5172');
   // The painted grass texture carries the colour; these tint it for day and night.
-  const dayTerrain = new THREE.Color('#f0d7ae');
-  const nightTerrain = new THREE.Color('#a4a9c2');
+  const dayTerrain = new THREE.Color('#76c66a');
+  const nightTerrain = new THREE.Color('#51897b');
   let rollCount = 0;
   let lightClock = 0;
   const floodlights = [];
@@ -860,8 +864,8 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
 
   // Paint paths in world-planar UVs so they share the terrain surface and its shadows.
   const pathStyles = {
-    highway: { width: .34, color: '#d1c5ae' },
-    access: { width: .23, color: '#faf6e9' },
+    highway: { width: .34, color: '#637383' },
+    access: { width: .23, color: '#b9b6a1' },
     service: { width: .15, color: '#f2ecdc' },
     foot: { width: .085, color: '#f7f2e4' },
   };
@@ -907,7 +911,16 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   const groundMaterial = new THREE.MeshStandardMaterial({ color: dayTerrain, roughness: 1, map: pathTexture });
   groundMaterial.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
-      'vec4 pathColor = texture2D(map, vMapUv); diffuseColor.rgb = mix(diffuseColor.rgb, pathColor.rgb, pathColor.a);');
+      `vec4 pathColor = texture2D(map, vMapUv);
+       vec2 p = vMapUv * vec2(18.2, 26.6) - vec2(6.6, 15.8);
+       float stripe = smoothstep(-.18,.18, sin(4.5*p.x + 2.8*p.y));
+       float edge = max(abs(p.x),abs(p.y));
+       float verge = smoothstep(4.55,4.65,edge) - smoothstep(5.96,6.06,edge);
+       float variation = sin(19.*p.x+sin(p.y*31.))*sin(22.*p.y) * .022;
+       vec3 lawn = diffuseColor.rgb * (.75 + .16*stripe + variation);
+       lawn *= 1. - .29*smoothstep(6.0,10.0,edge);
+       lawn = mix(lawn,vec3(.069,.104,.168),verge);
+       diffuseColor.rgb = mix(lawn,pathColor.rgb,pathColor.a*(1.-verge));`);
   };
   const turf = new THREE.Mesh(groundGeometry, groundMaterial);
   turf.name = 'Continuous Venue Terrain';
@@ -943,8 +956,9 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   }
   const atlasTexture = new THREE.CanvasTexture(tileAtlas);
   atlasTexture.colorSpace = THREE.SRGBColorSpace;
-  atlasTexture.generateMipmaps = false;
-  atlasTexture.minFilter = THREE.LinearFilter;
+  atlasTexture.generateMipmaps = true;
+  atlasTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  atlasTexture.minFilter = THREE.LinearMipmapLinearFilter;
   tileFaceGeometry.setAttribute('atlasCell', new THREE.InstancedBufferAttribute(atlasCells, 2));
   const faceMaterial = new THREE.MeshStandardMaterial({ map: atlasTexture, roughness: .94 });
   const stripIntensity = { value: 0 };
@@ -1285,8 +1299,16 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       stand.position.set(x, groundLevel(x, z) - .017, z);
       stand.rotation.y = heading;
       stand.updateMatrix();
-      buildStand(stand, standWidth, standDepth, '#d7d0be', '#bdb3a0', standHeight, collectStandBox);
-      collectStandBox(stand, standWidth * .93, .046, .05, '#c7bba6', 0, .064, standDepth * .40);
+      const accent = colors[(perimeter.findIndex(pair => pair[0] === side) + index) % 4];
+      buildStand(stand, standWidth, standDepth, '#354066', accent, standHeight, collectStandBox);
+      collectStandBox(stand, standWidth * .93, .08, .05, '#fffae5', 0, .064, standDepth * .40);
+      collectStandBox(stand, standWidth * .93, .034, .06, accent, 0, .115, standDepth * .40);
+      for (const offset of [-1,1]) {
+        collectStandBox(stand,.022,.85,.022,'#e8ebff',offset*1.06,.43,-.39);
+        collectStandBox(stand,.32,.17,.026,accent,offset*1.06+.16,.74,-.39);
+        collectStandBox(stand,.056,.17,.031,'#fffbea',offset*1.06+.08,.74,-.39);
+      }
+      collectStandBox(stand,2.25,.06,.18,accent,0,.54,-.365);
     }
     for (const [index, along] of [-3.25, 0, 3.25].entries()) {
       const x = along * inwardZ - 6.29 * inwardX;
@@ -1332,6 +1354,37 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     scene.add(batch);
   }
   mergeInstancedByColor(scene, standBatches);
+
+  // Low-poly woodland beyond the grandstands. Deterministic instances keep the
+  // die's random stream independent and leave the playable footprint clear.
+  const grove = [];
+  for (let n = 0; n < 330; n++) {
+    const side = n % 4, angle = side * Math.PI/2;
+    const along = Math.sin(n*37.37)*10.6;
+    const across = 6.86 + (n*1.618034 % 1)*4.8;
+    const x = along*Math.cos(angle) + across*Math.sin(angle);
+    const z = across*Math.cos(angle) - along*Math.sin(angle);
+    if (z>0 && x > -1.55 && x < .4) continue;
+    grove.push({ x,z,y:groundLevel(x,z), size:.44+.6*(.5+.5*Math.sin(n*3.77)) });
+  }
+  function plant(geometry, height, palette) {
+    const batch = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.86,flatShading:true}),grove.length);
+    const pivot = new THREE.Object3D();
+    grove.forEach(({x,y,z,size},i) => {
+      pivot.position.set(x,y+size*height,z);
+      pivot.rotation.y=i*2.4;
+      pivot.scale.setScalar(size);
+      pivot.updateMatrix();
+      batch.setMatrixAt(i,pivot.matrix);
+      batch.setColorAt(i,new THREE.Color(palette[i%palette.length]));
+    });
+    batch.receiveShadow = batch.castShadow = true;
+    batch.name = 'Hillside pines';
+    scene.add(batch);
+  }
+  plant(new THREE.CylinderGeometry(.042,.068,.4,5),.18,['#724432']);
+  plant(new THREE.ConeGeometry(.32,.62,7),.48,['#14886a','#237255','#428833','#126355']);
+  plant(new THREE.ConeGeometry(.239,.6,7),.75,['#37b079','#48aa60','#80b642','#27967a']);
 
   const outfits = ['#ff4865', '#4599ff', '#9564fc', '#26ce94', '#f461bd', '#eef6ff', '#ff8549', '#22cddd'];
   const skinTones = ['#dca786', '#997050', '#ad775b', '#efbea2'];
@@ -1685,6 +1738,23 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     marker.add(rim);
     box(marker, .065, .013, .019, '#2a2b36', 0, .068, .18);
 
+    // Twin ivory racing stripes, visor pivots and a moulded chin spoiler.
+    const stripes = new THREE.MeshStandardMaterial({ color: '#fff6db', roughness: .32, metalness: .28 });
+    for (const side of [-1, 1]) {
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(.158, .009, 5, 44), stripes);
+      stripe.rotation.y = Math.PI / 2;
+      stripe.position.set(.085 * side, .109, 0);
+      stripe.scale.set(1.055, 1, 1);
+      marker.add(stripe);
+      const pivot = new THREE.Mesh(new THREE.CylinderGeometry(.021,.021,.012,12), stripes);
+      pivot.position.set(.178*side,.16,.044);
+      pivot.rotation.z = Math.PI/2;
+      marker.add(pivot);
+    }
+    const lip = new THREE.Mesh(new THREE.SphereGeometry(1,16,8),marker.userData.shell);
+    lip.position.set(0,.036,.123);
+    lip.scale.set(.127,.044,.079);
+    marker.add(lip);
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 92;
@@ -1704,6 +1774,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     const numberMaterial = new THREE.MeshBasicMaterial({
       map: numberTexture, transparent: true, alphaTest: .35, toneMapped: false,
     });
+    marker.userData.raceNumber = numberMaterial;
     const numberGeometry = new THREE.PlaneGeometry(.113, .081);
     for (const side of [-1, 1]) {
       const numeral = new THREE.Mesh(numberGeometry, numberMaterial);
@@ -1730,44 +1801,6 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     scene.add(marker);
     return marker;
   });
-
-  const carbon = new THREE.MeshStandardMaterial({ color: '#171b22', roughness: .68 });
-  const rubber = carbon;
-  const rim = new THREE.MeshStandardMaterial({ color: '#303743', metalness: .45, roughness: .46 });
-  const driverHelmetPaint = new THREE.MeshStandardMaterial({ color: '#ddd8ca', roughness: .36 });
-  const raceHelmetGeometry = new THREE.SphereGeometry(.049, 10, 6);
-  const frontTyreGeometry = new THREE.CylinderGeometry(.050, .050, .032, 14);
-  const frontRimGeometry = new THREE.CylinderGeometry(.024, .024, .036, 10);
-  const rearTyreGeometry = new THREE.CylinderGeometry(.068, .068, .048, 14);
-  const rearRimGeometry = new THREE.CylinderGeometry(.030, .030, .052, 10);
-  const paintColors = colors;
-
-  function shell(parent, sections, material) {
-    const vertices = [];
-    const indices = [];
-    for (const [z, width, bottom, top] of sections) {
-      for (const [x, y] of [[-width, bottom], [width, bottom],
-        [width, top * .76], [width * .57, top], [-width * .57, top], [-width, top * .76]]) {
-        vertices.push(x, y, z);
-      }
-    }
-    for (let start = 0; start < sections.length - 1; start++) {
-      for (let i = 0; i < 6; i++) {
-        const a = start * 6 + i;
-        const b = start * 6 + (i + 1) % 6;
-        indices.push(a, b, a + 6, b, b + 6, a + 6);
-      }
-    }
-    const end = vertices.length / 3 - 6;
-    for (let i = 1; i < 5; i++) indices.push(0, i + 1, i, end, end + i, end + i + 1);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = mesh.receiveShadow = true;
-    parent.add(mesh);
-  }
 
   const raceFaces = Object.fromEntries(['pass', 'passed', 'alert', 'sweat'].map(kind => {
     const canvas = document.createElement('canvas');
@@ -1842,123 +1875,37 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   }
 
   let raceControl = createRaceControl();
-  const bikes = paintColors.map((color, index) => {
+  const bikes = colors.map((color, index) => {
     const bike = new THREE.Group();
     bike.name = 'Race Bike ' + (index + 1);
-    bike.scale.set(carScale * 1.7, carScale * 1.52, carScale * 1.28);
-    const paint = new THREE.MeshStandardMaterial({ color, metalness: .30, roughness: .27 });
-    // Painted fairing, tank and tail fairing, lofted from the nose to the tail.
-    shell(bike, [
-      [.225, .031, .092, .124], [.170, .076, .065, .151],
-      [.091, .072, .022, .148], [.015, .064, .026, .142],
-      [-.064, .049, .059, .122], [-.135, .036, .086, .119],
-      [-.210, .027, .102, .137],
-    ], paint);
-    // Tinted racing screen and dark intake keep the nose readable from above.
-    shell(bike, [[.174, .046, .135, .152], [.128, .052, .141, .178],
-      [.079, .033, .147, .181]], rim);
-    // Carbon frame rails under the tank.
-    shell(bike, [
-      [.085, .026, .042, .056], [.005, .030, .040, .054], [-.085, .028, .042, .056],
-    ], carbon);
-    box(bike, .058, .020, .090, '#20252e', 0, .122, -.128);
-    box(bike, .046, .030, .046, '#20252e', 0, .112, -.198);
-    // Rider: torso tucked over the tank, arms reaching the bars, legs folded back.
-    const torso = box(bike, .063, .052, .096, color, 0, .168, -.036);
-    torso.rotation.x = -.56;
-    const helmet = new THREE.Mesh(raceHelmetGeometry, driverHelmetPaint);
-    helmet.position.set(0, .211, .019);
-    helmet.scale.set(.94, .96, 1.03);
-    bike.add(helmet);
-    shell(bike, [[.070, .017, .198, .222], [.058, .037, .192, .227],
-      [.038, .044, .197, .230]], carbon);
-    for (const side of [-1, 1]) {
-      const arm = box(bike, .017, .017, .104, '#20252e', side * .040, .160, .058);
-      arm.rotation.x = -.20;
-      const leg = box(bike, .016, .044, .090, '#20252e', side * .028, .096, -.072);
-      leg.rotation.x = .18;
+    bike.scale.set(carScale * 1.52, carScale * 1.38, carScale * 1.28);
+    const parts = buildSuperbike(color);
+    for (const group of Object.values(parts)) {
+      mergeBySignature(group, [...group.children]);
+      bike.add(group);
     }
-    // Forks, handlebars and exhaust.
-    for (const side of [-1, 1]) {
-      const fork = box(bike, .011, .13, .016, '#20252e', side * .034, .098, .128);
-      fork.rotation.x = .26;
+    bike.userData.parts = parts;
+    // Drape the player's helmet number over the leather hump on the rider's back.
+    const bib = new THREE.PlaneGeometry(.073,.052,10,8);
+    const vertices = bib.getAttribute('position');
+    for (let j=0; j<vertices.count; j++) {
+      const x = vertices.getX(j), z = vertices.getY(j) - .035;
+      const y = .0445 * Math.sqrt(Math.max(0,1 - (x/.054)**2 - (z/.097)**2));
+      vertices.setXYZ(j,-x,y,z);
     }
-    box(bike, .166, .012, .016, '#20252e', 0, .151, .118);
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.017, .021, .19, 8), carbon);
-    pipe.rotation.x = Math.PI / 2;
-    pipe.position.set(.042, .078, -.055);
-    bike.add(pipe);
-    // Tail light and its glow.
-    const tailLight = box(bike, .034, .016, .010, '#272932', 0, .118, -.222);
-    const tailLens = new THREE.Mesh(new THREE.BoxGeometry(.030, .012, .005), rearLenses);
-    tailLens.position.z = -.005;
-    tailLight.add(tailLens);
+    // A rider seen from behind faces +Z, with screen right along -X.
+    const back = new THREE.Mesh(bib, markers[index].userData.raceNumber.clone());
+    back.material.side = THREE.DoubleSide;
+    back.position.set(0,.197,-.04);
+    back.rotation.x = -.45;
+    bike.add(back);
+    const tailLens = new THREE.Mesh(new THREE.BoxGeometry(.033, .009, .006), rearLenses);
+    tailLens.position.set(0, .163, -.212);
+    bike.add(tailLens);
     const rearHalo = new THREE.Sprite(tailGlow);
-    rearHalo.position.set(0, .120, -.238);
+    rearHalo.position.set(0, .163, -.23);
     rearHalo.scale.set(.19, .19, .19);
     bike.add(rearHalo);
-    // Wheels: slim at the front, wider at the back, both on the centre line.
-    for (const [tyre, ring, z, y] of [[frontTyreGeometry, frontRimGeometry, .168, .050],
-      [rearTyreGeometry, rearRimGeometry, -.150, .068]]) {
-      const wheel = new THREE.Mesh(tyre, rubber);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(0, y, z);
-      wheel.receiveShadow = true;
-      bike.add(wheel);
-      const hub = new THREE.Mesh(ring, rim);
-      hub.rotation.z = Math.PI / 2;
-      hub.position.set(0, y, z);
-      hub.receiveShadow = true;
-      bike.add(hub);
-    }
-
-    // Upgrade tiers: a sport kit at bike level 2 and a full race spec at level 3.
-    // The tier parts live in their own groups so they can be swapped per rider.
-    const tierPaint = new THREE.MeshStandardMaterial({ color, metalness: .38, roughness: .18 });
-    const tierGold = new THREE.MeshStandardMaterial({ color: '#f4ca65', metalness: .62, roughness: .24 });
-    const tierCarbon = new THREE.MeshStandardMaterial({ color: '#171b22', metalness: .12, roughness: .62 });
-    const buildTier = (parts) => {
-      const group = new THREE.Group();
-      for (const [geometry, material, x, y, z, tilt] of parts) {
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(x, y, z);
-        if (tilt) mesh.rotation.x = tilt;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-      }
-      batchMeshes(group, [...group.children]);
-      mergeBySignature(group, [...group.children]);
-      return group;
-    };
-    const tier2 = buildTier([
-      [new THREE.BoxGeometry(.085, .060, .075), tierPaint, 0, .132, .170],
-      [new THREE.CylinderGeometry(.031, .031, .052, 12).rotateZ(Math.PI / 2), tierPaint, 0, .050, .168],
-      [new THREE.CylinderGeometry(.035, .035, .054, 12).rotateZ(Math.PI / 2), tierPaint, 0, .068, -.150],
-      [new THREE.CylinderGeometry(.020, .024, .17, 10).rotateX(Math.PI / 2), tierCarbon, -.042, .076, -.055],
-    ]);
-    const tier3 = buildTier([
-      [new THREE.BoxGeometry(.070, .052, .052), tierPaint, 0, .152, .168],
-      [new THREE.BoxGeometry(.060, .032, .048), tierPaint, 0, .132, -.190],
-      [new THREE.BoxGeometry(.030, .012, .050), tierGold, 0, .150, -.190],
-      [new THREE.BoxGeometry(.012, .040, .046), tierCarbon, .050, .148, .150],
-      [new THREE.BoxGeometry(.012, .040, .046), tierCarbon, -.050, .148, .150],
-    ]);
-    tier2.visible = false;
-    tier3.visible = false;
-
-    bike.traverse(mesh => {
-      if (!mesh.isMesh || mesh.material === rearLenses) return;
-      if ([boxMaterials.get('#20252e'), boxMaterials.get('#272932')].includes(mesh.material)) mesh.material = carbon;
-      if (mesh.material === boxMaterials.get(color)) mesh.material = paint;
-      mesh.castShadow = mesh.material === paint;
-      mesh.receiveShadow = true;
-    });
-    batchMeshes(bike, [...bike.children]);
-    mergeBySignature(bike, [...bike.children]);
-    bike.add(tier2);
-    bike.add(tier3);
-    bike.userData.tiers = { 2: tier2, 3: tier3 };
     scene.add(bike);
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({
       map: raceFaces.sweat, transparent: true, depthWrite: false, toneMapped: false,
@@ -2007,7 +1954,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   function resize() {
     const { clientWidth: width, clientHeight: height } = viewport;
     camera.aspect = Math.max(.1, width / Math.max(1, height));
-    overviewDistance = Math.max(24, 27 / camera.aspect);
+    overviewDistance = Math.max(21.8, 23.8 / camera.aspect);
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
     postEffects.resize();
@@ -2035,6 +1982,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   }
 
   renderer.setAnimationLoop(now => {
+    if (!boardVisible) { oldTime = now; return; }
     performanceProbe?.begin(now);
     if (boardVisible && !arriving) updateRenderScale(now - oldTime);
     const dt = Math.max(0, Math.min(.05, (now - oldTime) / 1000));
@@ -2066,20 +2014,17 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     for (let i = 0; i < bikes.length; i++) {
       const effect = bikes[i];
       const { bike, bubble, rearHalo, racer } = effect;
-      bike.visible = i < activeBikes.length;
+      bike.visible = i < activeBikes.length && !state.players[i].eliminated;
       const level = state.players[i]?.upgrades ?? 0;
-      const tier = level >= 2 ? 3 : level >= 1 ? 2 : 1;
-      if (effect.tier !== tier) {
-        effect.tier = tier;
-        const tiers = bike.userData.tiers;
-        tiers[2].visible = tier >= 2;
-        tiers[3].visible = tier >= 3;
+      if (effect.tier !== level) {
+        effect.tier = level;
+        setBikeLevel(bike.userData.parts, level);
       }
       bubble.visible = false;
       if (!bike.visible) continue;
       rearHalo.visible = tailGlow.opacity > .015;
       const { pose, drive } = racer;
-      const tyreContactLift = .018 * Math.abs(Math.sin(pose.lean));
+      const tyreContactLift = -.006 + .010 * (1 - Math.cos(pose.lean));
       bike.position.set(pose.x, pose.y + tyreContactLift, pose.z);
       bike.rotation.set(pose.pitch, pose.yaw, pose.lean, 'YXZ');
       const drift = Math.abs(drive.slip);
@@ -2215,7 +2160,8 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     const rolling = phase === 'rolling' && Boolean(throwMotion);
     const event = phase === 'awaitingEvent';
     const tracking = phase === 'moving' || phase === 'landing' || animatingWarp;
-    const mode = rolling ? 'roll' : event ? 'event'
+    const riding = rideAlong && phase === 'awaitingRoll' && !arriving;
+    const mode = riding ? 'ride' : rolling ? 'roll' : event ? 'event'
       : tracking ? 'follow' : overview || !hasStarted || phase === 'finished' ? 'overview' : 'follow';
     const marker = markers[state.currentPlayerIndex];
     const [tileX, tileZ] = position(current);
@@ -2285,6 +2231,18 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       distance = shotDistance + (error + step) * decay;
     }
     placeCamera();
+    if (riding) {
+      const { bike, racer } = bikes[state.currentPlayerIndex];
+      const yaw = racer.pose.yaw;
+      // Chase at a fixed lateral offset. The banking of the rider never rolls the horizon.
+      chaseOffset.set(Math.sin(yaw-.47),0,Math.cos(yaw-.47));
+      camera.position.copy(bike.position).addScaledVector(chaseOffset, -Math.max(.98,.73/camera.aspect));
+      camera.position.y += .47;
+      chaseTarget.copy(bike.position);
+      chaseTarget.y += .126;
+      camera.lookAt(chaseTarget);
+      camera.updateMatrixWorld();
+    }
     onFrame?.(performance.now(), projectMarker);
     updateHelmetHighlights();
     updateHelmetShadows();
@@ -2423,6 +2381,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
         }));
       }
     },
+    setRideAlong(enabled) { rideAlong = enabled; },
     setOverview(enabled) { overview = enabled; },
     setWarpPaused,
     setBoardVisible,
