@@ -271,8 +271,8 @@ function mergeBySignature(parent, roots) {
     const positions = [], normals = [], uvs = [], colors = [], indices = [];
     let offset = 0;
     const source = meshes[0];
-    const color = source.material.color;
     for (const mesh of meshes) {
+      const color = mesh.material.color;
       const { attributes, index } = mesh.geometry;
       matrix.multiplyMatrices(inverse, mesh.matrixWorld);
       normalMatrix.getNormalMatrix(matrix);
@@ -360,10 +360,24 @@ function label(type, number, tileImages) {
   const image = tileImages[type];
   const paint = () => {
     ctx.setTransform(2, 0, 0, 2, 0, 0);
-    ctx.fillStyle = '#f4efe0'; ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = color; ctx.fillRect(0, 0, 128, 64);
+    ctx.fillStyle='#201735';ctx.fillRect(0,0,128,128);
+    const enamel=ctx.createLinearGradient(0,0,0,126);
+    enamel.addColorStop(0,tileStyle[type][2]); enamel.addColorStop(.73,color); enamel.addColorStop(1,'#21173f');
+    ctx.beginPath(); ctx.roundRect(3,3,122,122,12); ctx.fillStyle=enamel;ctx.fill();
+    ctx.lineWidth=2.5;ctx.strokeStyle='#ffffff99';ctx.stroke();
+    ctx.beginPath();ctx.roundRect(6,76,116,46,9);ctx.fillStyle='#fff6df';ctx.fill();
+    for(let j=0;j<4;j++) {
+      const a=9+j*10;
+      ctx.beginPath();ctx.moveTo(a,9);ctx.lineTo(a+6,9);ctx.lineTo(a+2,16);ctx.lineTo(a-4,16);
+      ctx.fillStyle='#ffffffaa';ctx.fill();
+    }
+    ctx.save();
+    ctx.beginPath();ctx.roundRect(91,7,30,23,6);ctx.fillStyle='#241b41';ctx.fill();
+    ctx.fillStyle='white';ctx.textAlign='center';ctx.font='16px "Lilita One",sans-serif';
+    ctx.fillText(String(number).padStart(2,'0'),106,24);
+    ctx.restore();
     if (image?.naturalWidth) {
-      ctx.drawImage(image, 36, 2, 56, 56);
+      ctx.drawImage(image, 26, 2, 76, 76);
     } else {
       ctx.save();
       ctx.translate(49, 17);
@@ -390,8 +404,7 @@ function label(type, number, tileImages) {
       ctx.fillStyle = fill;
       ctx.fillText(words, 64, y, 115);
     };
-    outlined(text, 25, 92, '#ffffff');
-    outlined(String(number).padStart(2, '0'), 15, 113, '#ffe56e');
+    outlined(text, 24, 105, '#fffdf1');
   };
   paint();
   return canvas;
@@ -679,8 +692,8 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   const dayBounce = new THREE.Color('#a27952');
   const nightBounce = new THREE.Color('#4b5172');
   // The painted grass texture carries the colour; these tint it for day and night.
-  const dayTerrain = new THREE.Color('#76c66a');
-  const nightTerrain = new THREE.Color('#51897b');
+  const dayTerrain = new THREE.Color('#6db95a');
+  const nightTerrain = new THREE.Color('#54879e');
   let rollCount = 0;
   let lightClock = 0;
   const floodlights = [];
@@ -846,9 +859,14 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   }
 
   const circuit = createCircuit(THREE);
-  const groundGeometry = new THREE.PlaneGeometry(2, 2, 88, 88);
+  const groundGeometry = new THREE.PlaneGeometry(2, 2, 128, 128);
   groundGeometry.rotateX(-Math.PI / 2);
-  const { groundLevel, diceSurfaceLevel } = createVenueSurface(THREE, circuit);
+  const { groundLevel: originalLevel, diceSurfaceLevel } = createVenueSurface(THREE, circuit);
+  // Outside the stands only. The infield still uses the exact collision surface.
+  function groundLevel(x,z) {
+    const relief = THREE.MathUtils.smoothstep(Math.max(Math.abs(x),Math.abs(z)),6.45,10);
+    return originalLevel(x,z) + relief*(.68 + .39*Math.sin(.84*x+z*.29)+.28*Math.cos(z*1.18));
+  }
   const groundVertices = groundGeometry.attributes.position;
   function spreadGround(coordinate) {
     const magnitude = Math.abs(coordinate);
@@ -913,14 +931,20 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
       `vec4 pathColor = texture2D(map, vMapUv);
        vec2 p = vMapUv * vec2(18.2, 26.6) - vec2(6.6, 15.8);
-       float stripe = smoothstep(-.18,.18, sin(4.5*p.x + 2.8*p.y));
+       float stripe = smoothstep(-.27,.27, sin(3.7*p.x + 1.3*p.y + 1.8*sin(p.y*1.8)));
+       float meadowMask = sin(2.27*p.x + 1.6*sin(p.y*2.1)) * cos(2.5*p.y-.52*p.x);
        float edge = max(abs(p.x),abs(p.y));
        float verge = smoothstep(4.55,4.65,edge) - smoothstep(5.96,6.06,edge);
        float variation = sin(19.*p.x+sin(p.y*31.))*sin(22.*p.y) * .022;
-       vec3 lawn = diffuseColor.rgb * (.75 + .16*stripe + variation);
-       lawn *= 1. - .29*smoothstep(6.0,10.0,edge);
-       lawn = mix(lawn,vec3(.069,.104,.168),verge);
-       diffuseColor.rgb = mix(lawn,pathColor.rgb,pathColor.a*(1.-verge));`);
+       vec3 lawn = diffuseColor.rgb * (.80 + .08*stripe + variation + .10*smoothstep(.15,.28,meadowMask));
+       lawn = mix(lawn,lawn*vec3(.41,.62,1.25),smoothstep(5.95,8.7,edge));
+       lawn = mix(lawn,vec3(.18,.36,.14),.23*smoothstep(-.1,.3,meadowMask));
+       lawn = mix(lawn,vec3(.05,.06,.116),verge);
+       float border = 1.-smoothstep(.022,.036,abs(edge-5.88));
+       lawn=mix(lawn,vec3(.53,.62,.74),border*.83);
+       float dash = step(.57,fract(2.2*(p.x+p.y))) * (1.-smoothstep(.012,.024,abs(edge-5.77)));
+       lawn=mix(lawn,vec3(1.,.63,.12),dash);
+       diffuseColor.rgb = mix(lawn,pathColor.rgb,pathColor.a*(1.-verge)*.65);`);
   };
   const turf = new THREE.Mesh(groundGeometry, groundMaterial);
   turf.name = 'Continuous Venue Terrain';
@@ -1013,6 +1037,54 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     return new THREE.Vector3(x, .1, z);
   });
   const tileTransform = new THREE.Object3D();
+  // Route markers stay flat on the tiles, so the dice and picking geometry are unchanged.
+  function routeMarker(fill, text) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    for (const [weight,stroke] of [[22,'#191331'],[14,fill]]) {
+      ctx.beginPath();
+      ctx.roundRect(13,13,230,230,26);
+      ctx.strokeStyle=stroke;
+      ctx.lineWidth=weight;
+      ctx.stroke();
+    }
+    const map=new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+    const frame=new THREE.Mesh(new THREE.PlaneGeometry(1.16,1.16),
+      new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false}));
+    frame.rotation.x=-Math.PI/2;
+    frame.renderOrder=4;
+    scene.add(frame);
+    if(text) {
+      const flag=document.createElement('canvas');
+      flag.width=256;flag.height=96;
+      const pen=flag.getContext('2d');
+      pen.beginPath();pen.roundRect(4,4,248,72,24);
+      pen.moveTo(106,75);pen.lineTo(128,94);pen.lineTo(150,75);
+      pen.fillStyle='#16112d';pen.fill();
+      pen.fillStyle=fill;pen.textAlign='center';pen.font='48px "Lilita One",sans-serif';
+      pen.fillText(text,128,56);
+      const tex=new THREE.CanvasTexture(flag);
+      tex.colorSpace=THREE.SRGBColorSpace;
+      frame.userData.flag=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthWrite:false,depthTest:false,toneMapped:false}));
+      frame.userData.flag.scale.set(1.02,.383,1);
+      frame.userData.flag.renderOrder=6;
+      scene.add(frame.userData.flag);
+    }
+    return frame;
+  }
+  const routeMarks=[routeMarker('#fff7a3'),routeMarker('#5deaff','RIDE'),routeMarker('#ffce32','+1')];
+  function placeRouteMark(index, tile, visible, now) {
+    const frame=routeMarks[index], flag=frame.userData.flag;
+    frame.visible=visible;
+    if(flag) flag.visible=visible;
+    if(!visible) return;
+    const pos=tilePositions[tile];
+    frame.position.set(pos.x,.217,pos.z);
+    if(flag) flag.position.set(pos.x,.894,pos.z);
+    frame.material.opacity=reduceMotion.matches || flag ? 1 : .86+.14*Math.sin(now*.005);
+  }
   let activeTileIndex = -1;
   let tilesNeedUpdate = true;
   const boardGeometryStart = scene.children.length;
@@ -1069,10 +1141,10 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   asphalt.userData.live = true;
   asphalt.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
-      '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.185, 0.20), 0.54);');
+      '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.082, 0.102, 0.142), 0.68);');
   };
   const bank = new THREE.MeshStandardMaterial({ color: '#b6aa92', side: THREE.DoubleSide });
-  const boundary = new THREE.MeshStandardMaterial({ color: '#a99c86', roughness: 1 });
+  const boundary = new THREE.MeshStandardMaterial({ color: '#fff0cd', roughness: 1 });
   const halfWidth = roadHalfWidth;
   const kerbInner = halfWidth - .031;
   const edgeLine = kerbInner - .006;
@@ -1083,7 +1155,12 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   ribbon([-edgeLine, 0], [edgeLine, 0], asphalt);
   ribbon([edgeLine, 0], [kerbInner, 0], boundary);
   ribbon([kerbInner, 0], [halfWidth, 0], curb, 0, frames.length, curbPaint);
-  const checkColors = ['#d7cdb8', '#968a77'].map(color => new THREE.MeshStandardMaterial({ color }));
+  // Deliberately short painted runoff strips with the same banking as the circuit.
+  const outsidePaint = new THREE.MeshStandardMaterial({color:'#25bdbb'});
+  for (const [at,count,sign] of [[6,26,-1],[85,19,1],[165,16,-1],[247,17,1],[366,16,-1],[456,25,1]]) {
+    ribbon([sign===1?.225:-.242,.003],[sign===1?.242:-.225,.003],outsidePaint,at,count);
+  }
+  const checkColors = ['#fff7e4', '#15162c'].map(color => new THREE.MeshStandardMaterial({ color }));
   const checkWidth = edgeLine / 4;
   for (let lane = 0; lane < 8; lane++) {
     const left = -edgeLine + lane * checkWidth;
@@ -1092,7 +1169,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     }
   }
   const rubberMark = new THREE.MeshStandardMaterial({
-    color: '#766b5b', roughness: .98, transparent: true, opacity: .14, depthWrite: false,
+    color: '#17132b', roughness: .98, transparent: true, opacity: .35, depthWrite: false,
   });
   for (const [start, length] of [[37, 14], [70, 14], [162, 12], [230, 14], [293, 11]]) {
     ribbon([-.092, .006], [-.076, .006], rubberMark, start, length);
@@ -1122,7 +1199,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
 
   const spectators = [];
   const lakeWater = new THREE.MeshStandardMaterial({
-    color: '#367c89', roughness: .16, metalness: .22, envMapIntensity: .9,
+    color: '#1cdde5', roughness: .19, metalness: .22, envMapIntensity: .9,
   });
   lakeWater.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec2 lakeUv;\n' + shader.vertexShader;
@@ -1233,7 +1310,43 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       if (half.y < .012) continue;
       venueColliders.push({ center: bounds.getCenter(new THREE.Vector3()).toArray(), halfExtents: half.toArray() });
     }
-    group.add(caption);
+    // Decorative trim is fitted to the existing footprints after building the colliders.
+    if (zone.kind === 'paddock') {
+      for (const [i,off] of [-.32,0,.32].entries()) {
+        const paint=['#f63754','#168fef','#ffbd1c'][i];
+        const cx=off*width;
+        box(group,width*.295,.029,depth*.59,paint,cx,.151,-depth*.13);
+        box(group,width*.093,.01,depth*.56,'#fff4d5',cx,.17,-depth*.13);
+        box(group,width*.247,.093,.015,'#29365a',cx,.071,depth*.16);
+        for (const p of [-1,1]) box(group,.019,.122,.02,paint,cx+p*width*.125,.075,depth*.16);
+        box(group,width*.23,.018,.023,'#82eafa',cx,.10,depth*.17);
+      }
+    } else if (zone.kind==='pavilion') {
+      box(group,width*.95,.018,depth*.79,'#fe524a',0,.129,0);
+      for(let col=0;col<5;col++) box(group,width*.088,.021,depth*.78,'#ffefc2',(col-2)*width*.18,.13,0);
+    } else if(zone.kind==='lake') {
+      for(let i=0;i<24;i++) {
+        const a=i*.262, r=.026+.025*Math.cos(i*5)**2;
+        const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(r),new THREE.MeshStandardMaterial({color:i%3?'#a9b1c0':'#86c056',roughness:.8}));
+        stone.position.set(Math.cos(a)*width*.47,.033,Math.sin(a)*depth*.47);
+        group.add(stone);
+      }
+      for(let i=0;i<5;i++) box(group,.042,.012,.162,'#e6a968',-.467+.047*i,.047,.012);
+    } else if(zone.kind==='parking') {
+      for(const [i,tint] of ['#f45744','#1685e0','#ffa91f','#4ccda4'].entries()) {
+        const x=(i-1.5)*width*.135;
+        box(group,.122,.064,.24,tint,x,.052,-.327);
+        box(group,.109,.041,.145,'#f4e8dc',x,.105,-.345);
+        box(group,.116,.031,.03,'#283055',x,.089,-.259);
+        box(group,.014,.004,.17,'#ffdf91',x,.022,.365);
+      }
+    } else if(zone.kind==='hill') {
+      const summit=new THREE.Mesh(new THREE.DodecahedronGeometry(1),new THREE.MeshStandardMaterial({color:'#9ac354',flatShading:true}));
+      summit.scale.set(.264,.113,.208); summit.position.set(0,.101,-.024);
+      group.add(summit);
+    }
+    if (zone.kind==='parking') group.add(caption);
+
   }
 
   batchMeshes(scene, scene.children.slice(boardGeometryStart));
@@ -1355,37 +1468,127 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
   }
   mergeInstancedByColor(scene, standBatches);
 
-  // Low-poly woodland beyond the grandstands. Deterministic instances keep the
-  // die's random stream independent and leave the playable footprint clear.
-  const grove = [];
-  for (let n = 0; n < 330; n++) {
-    const side = n % 4, angle = side * Math.PI/2;
-    const along = Math.sin(n*37.37)*10.6;
-    const across = 6.86 + (n*1.618034 % 1)*4.8;
-    const x = along*Math.cos(angle) + across*Math.sin(angle);
-    const z = across*Math.cos(angle) - along*Math.sin(angle);
-    if (z>0 && x > -1.55 && x < .4) continue;
-    grove.push({ x,z,y:groundLevel(x,z), size:.44+.6*(.5+.5*Math.sin(n*3.77)) });
+  // Orchard, hillside and rock clusters outside the playing area.
+  // Use our own generator so decoration cannot affect the game or dice.
+  let landscapeSeed = 43271;
+  const rand = () => ((landscapeSeed = (Math.imul(1664525, landscapeSeed) + 1013904223) >>> 0) / 4294967296);
+  const pick = list => list[Math.floor(rand()*list.length)];
+  const orchard = new Map();
+  const poly = new THREE.DodecahedronGeometry(1,0);
+  const needle = new THREE.ConeGeometry(1,1,7);
+  const shaft = new THREE.CylinderGeometry(.68,1,1,6);
+  const stone = new THREE.IcosahedronGeometry(1);
+  function piece(geo, color, x,y,z, sx,sy,sz, yaw=0) {
+    if (!orchard.has(geo)) orchard.set(geo,[]);
+    orchard.get(geo).push({color,x,y,z,sx,sy,sz,yaw});
   }
-  function plant(geometry, height, palette) {
-    const batch = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.86,flatShading:true}),grove.length);
-    const pivot = new THREE.Object3D();
-    grove.forEach(({x,y,z,size},i) => {
-      pivot.position.set(x,y+size*height,z);
-      pivot.rotation.y=i*2.4;
-      pivot.scale.setScalar(size);
-      pivot.updateMatrix();
-      batch.setMatrixAt(i,pivot.matrix);
-      batch.setColorAt(i,new THREE.Color(palette[i%palette.length]));
+  function tree(x,z,size,kind) {
+    const y = groundLevel(x,z);
+    piece(shaft,'#73393d',x,y+.25*size,z,.084*size,.63*size,.084*size);
+    if (kind===0) {
+      for (let i=0;i<3;i++) {
+        const r = size*(.345-.058*i);
+        piece(needle,['#125459','#12846e','#59b971'][i],x,y+size*(.42+i*.23),z,r,.53*size,r,i);
+      }
+      return;
+    }
+    const [under,top] = [['#329d69','#8dcc58'],['#d74d68','#ff8e91'],['#ed7933','#ffca47'],['#118480','#4fc8a0']][kind-1];
+    piece(poly,under,x,y+.56*size,z,.44*size,.36*size,.425*size,rand()*6);
+    piece(poly,top,x-.07*size,y+.77*size,z+.04*size,.38*size,.37*size,.36*size,rand()*6);
+    piece(poly,top,x+.27*size,y+.65*size,z,.22*size,.234*size,.237*size,rand()*6);
+  }
+  for (let side=0;side<4;side++) {
+    const angle = side*Math.PI/2;
+    const local = (a,d) => [Math.cos(angle)*a+Math.sin(angle)*d,Math.sin(angle)*a-Math.cos(angle)*d];
+    for (let i=0; i<17; i++) {
+      const [x,z]=local((i-8)*1.4,10.8+rand()*2.6);
+      const h=(1.25+rand()*2.4)*(z>0?.62:1);
+      piece(stone,pick(['#466584','#565480','#497b91','#556da3']),x,-.12,z,1.7+rand(),h,1.9+rand(),rand()*3);
+      if (h>2.6) piece(stone,'#a5c8d4',x,h*.61,z,1.04,h*.44,1.1);
+    }
+    for (let k=0;k<12;k++) {
+      const a = k*1.57-8.55+.8*rand(), d=7.3+rand()*1.3;
+      const kind=pick(side===0?[1,2,2,2,0]:side===1?[1,3,3,0]:side===2?[0,4,1,1]:[0,0,4,4]);
+      for (let j=0;j<5;j++) {
+        const [x,z]=local(a+rand()*1.8-.9,d+rand()*2.65-1);
+        if (z>5 && x> -1.65 && x<.32) continue;
+        tree(x,z,(.53+rand()*.96)*(z>4?.84:1),j===4?0:kind);
+      }
+      for (let j=0;j<6;j++) {
+        const [x,z]=local(a+rand()*2-.95,6.17+rand()*.8);
+        if (z>5 && x> -1.65 && x<.32) continue;
+        const size=.1+rand()*.27;
+        piece(j%3?poly:stone,pick(j%3?['#197d62','#87bb42','#48a94a']:['#9da4bb','#c4bac7']),x,groundLevel(x,z)+size*.25,z,size*1.15,size*.83,size,rand()*6);
+      }
+    }
+    // Low planter beds with warm flowers fill the free space outside each corner.
+    for(const a of [-4.14,4.14]) {
+      for (let j=0;j<11;j++) {
+        const [x,z]=local(a+rand()*.84-.42,5.18+rand()*.42);
+        const radius=.115+rand()*.14;
+        const y=groundLevel(x,z);
+        piece(poly,pick(['#2a8e61','#5aa941','#2ca297']),x,y+.04,z,radius,.18,radius);
+        piece(stone,pick(['#ffe16d','#ff6970','#ffefdb']),x,y+.215,z,.055,.045,.055);
+      }
+    }
+  }
+  // Small clumps in unused grass between the circuit, the service roads and the tiles.
+  for (let i=0;i<760;i++) {
+    const x=rand()*6.86-3.43,z=rand()*6.86-3.43;
+    if (frames.some(f=>(f.x-x)**2+(f.z-z)**2<(.25*f.widthScale+.15)**2)) continue;
+    if (venueZones.some(zone=>{
+      const [cx,cz]=mapToCircuit(...zone.map);
+      return Math.abs(cx-x)<zone.size[0]*.5+.12 && Math.abs(cz-z)<zone.size[1]*.5+.12;
+    })) continue;
+    const y=groundLevel(x,z), r=.012+.02*rand();
+    for (let n=0;n<3;n++) piece(needle,n===1?'#98cf52':'#408d50',x+n*.025,y+r*.55,z+rand()*.036,r,r*2,r);
+    if(i%6===0) piece(stone,i%4?'#ffe778':'#fff1c8',x+.02,y+r*1.67,z+.02,.023,.015,.023);
+  }
+  for (const [geo,records] of orchard) {
+    const mat=new THREE.MeshStandardMaterial({flatShading:true,roughness:.91});
+    const batch=new THREE.InstancedMesh(geo,mat,records.length);
+    const transform=new THREE.Object3D();
+    records.forEach(({color,x,y,z,sx,sy,sz,yaw},i)=>{
+      transform.position.set(x,y,z);
+      transform.rotation.y=yaw;
+      transform.scale.set(sx,sy,sz);
+      transform.updateMatrix();
+      batch.setMatrixAt(i,transform.matrix);
+      batch.setColorAt(i,new THREE.Color(color));
     });
-    batch.receiveShadow = batch.castShadow = true;
-    batch.name = 'Hillside pines';
+    batch.castShadow=geo===poly||geo===shaft;
+    batch.receiveShadow=true;
+    batch.name='Valley vegetation and rock';
     scene.add(batch);
   }
-  plant(new THREE.CylinderGeometry(.042,.068,.4,5),.18,['#724432']);
-  plant(new THREE.ConeGeometry(.32,.62,7),.48,['#14886a','#237255','#428833','#126355']);
-  plant(new THREE.ConeGeometry(.239,.6,7),.75,['#37b079','#48aa60','#80b642','#27967a']);
-
+  // A pair of checkered pylons and a starting light gantry beside the start square.
+  const gate=new THREE.Group();
+  gate.position.set(-5.58,groundLevel(-5.58,4.10),4.10);
+  scene.add(gate);
+  const navy='#232548',cream='#fff7de', red='#ff3e4a',gold='#ffbe2a';
+  for(const side of [-1,1]) {
+    box(gate,.27,.19,.29,navy,.69*side,.095,0);
+    box(gate,.15,.82,.17,cream,.69*side,.54,0);
+    for(let j=0;j<3;j++) box(gate,.16,.11,.18,red,.69*side,.25+.22*j,0);
+    box(gate,.28,.22,.24,gold,.69*side,.944,0);
+  }
+  box(gate,1.53,.29,.2,navy,0,.99,0);
+  box(gate,1.66,.065,.25,red,0,1.16,0);
+  for(let j=0;j<14;j++) for(let k=0;k<2;k++) {
+    box(gate,.096,.092,.215,(j+k)%2?cream:navy,(j-6.5)*.096,1.017-.093*k,0);
+  }
+  for (let n=-2;n<=2;n++) box(gate,.105,.1,.14,n<0?red:'#69ff98',.14*n,.81,0);
+  // Corner tyre stacks are outside the dice area.
+  for (const [x,z] of [[-5.2,-4.28],[5.17,-4.28],[5.17,4.28],[-4.3,5.79]]) {
+    for (let i=0;i<5;i++) for (let j=0;j<3;j++) {
+      const hoop=new THREE.Mesh(new THREE.TorusGeometry(.102,.043,6,14),
+        boxMaterials.get(i%2?red:navy));
+      hoop.rotation.x=Math.PI/2;
+      hoop.position.set(x+(i-2)*.287,.054+j*.086,z);
+      hoop.castShadow=hoop.receiveShadow=true;
+      scene.add(hoop);
+    }
+  }
   const outfits = ['#ff4865', '#4599ff', '#9564fc', '#26ce94', '#f461bd', '#eef6ff', '#ff8549', '#22cddd'];
   const skinTones = ['#dca786', '#997050', '#ad775b', '#efbea2'];
   const crowdMaterial = new THREE.MeshLambertMaterial({ color: '#ffffff' });
@@ -2157,11 +2360,17 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       tiles.boundingSphere = null;
     }
     const phase = state.phase;
+    const choice = phase === 'awaitingBoost';
+    const baseDestination = (current + state.steps) % board.length;
+    const boostDestination = (baseDestination + 1) % board.length;
+    placeRouteMark(0,current,!arriving && !rideAlong && phase==='awaitingRoll',now);
+    placeRouteMark(1,baseDestination,choice,now);
+    placeRouteMark(2,boostDestination,choice,now);
     const rolling = phase === 'rolling' && Boolean(throwMotion);
     const event = phase === 'awaitingEvent';
     const tracking = phase === 'moving' || phase === 'landing' || animatingWarp;
     const riding = rideAlong && phase === 'awaitingRoll' && !arriving;
-    const mode = riding ? 'ride' : rolling ? 'roll' : event ? 'event'
+    const mode = choice ? 'choice' : riding ? 'ride' : rolling ? 'roll' : event ? 'event'
       : tracking ? 'follow' : overview || !hasStarted || phase === 'finished' ? 'overview' : 'follow';
     const marker = markers[state.currentPlayerIndex];
     const [tileX, tileZ] = position(current);
@@ -2178,7 +2387,11 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       die.quaternion.fromArray(from.rotation).slerp(nextRotation.fromArray(to.rotation), progress).multiply(faceCorrection);
     }
     let shotDistance = followDistance;
-    if (mode === 'overview') {
+    if (mode === 'choice') {
+      target.copy(tilePositions[baseDestination]).lerp(tilePositions[boostDestination],.5);
+      target.y = -.64;
+      shotDistance = Math.max(7.7, 5.1 / camera.aspect);
+    } else if (mode === 'overview') {
       target.set(0, 0, 0);
       shotDistance = overviewDistance;
     } else if (mode === 'roll') {
@@ -2201,7 +2414,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
     }
 
     const ease = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 8);
-    if (reduceMotion.matches) {
+    if (reduceMotion.matches || choice) {
       focus.copy(target);
       focusVelocity.set(0, 0, 0);
       turnPan = undefined;
@@ -2214,7 +2427,7 @@ export function createScene(viewport, board, state, onArrival, tileImages, onFra
       turnPan = undefined;
       followTarget(dt, tracking ? 19 : rolling ? 8 : 10);
     }
-    const zoom = THREE.MathUtils.lerp(camera.zoom, rolling ? Math.min(requestedZoom, 1) : requestedZoom, ease);
+    const zoom = THREE.MathUtils.lerp(camera.zoom, rolling || choice ? Math.min(requestedZoom, 1) : requestedZoom, ease);
     if (Math.abs(zoom - camera.zoom) > .00001) {
       camera.zoom = zoom;
       camera.updateProjectionMatrix();

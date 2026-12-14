@@ -6,7 +6,11 @@ A 3D motorcycle racing board game for the browser. Roll the dice, upgrade your b
 
 Built with Three.js and cannon-es. In-game menu → Credits lists every tool and asset source.
 
-## v3.1 · Night Race
+## v3.2 · Valley Circuit
+
+The new valley surrounds the 28-tile board with hills, groves and a lakeside dock. Look for the checkered gantry, tire barriers and pit buildings in Bike Cam. In Sprint Cup, cyan **Ride** and gold **+1** markers preview both landing tiles before you spend a boost. The route, rules and saved career are unchanged.
+
+## Game modes and controls
 
 Play locally with 2–4 riders on the same device.
 

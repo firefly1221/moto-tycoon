@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="icon" href="./art/title-emblem.png" type="image/png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moto Tycoon</title>
+<title>Moto Tycoon · Valley Circuit v3.2</title>
 <link rel="preload" as="image" href="./art/sprint-night.jpg">
 <style>
   @font-face { font-family: "Lilita One"; src: url("./art/lilita-one.woff2") format("woff2"); font-weight: 400; font-display: swap; }
@@ -535,6 +535,13 @@
     .player-options label { padding:4px 0; }
     #setup-back,#start { padding:5px; }
   }
+  #line-choice #coast { background:linear-gradient(#7af5ff,#34bcee);color:#132340; }
+  @media (max-height:550px) {
+    #line-choice { padding:6px 12px 10px; margin: auto auto 3px; }
+    #line-choice h2 { font-size:16px; }
+    #line-choice p { display:none; }
+    #line-choice button { padding:3px; font-size:12px; }
+  }
 </style>
 </head>
 <body>
@@ -671,7 +678,7 @@
     document.getElementById('viewport').appendChild(notice);
   }
 </script>
-<script type="importmap">{"imports":{"three":"./three/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"./three/three.module.js","./scene.mjs":"./scene.mjs?v=3.2"}}</script>
 <script type="module" src="./main.mjs"></script>
 </body>
 </html>
